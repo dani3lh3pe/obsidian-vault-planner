@@ -49,7 +49,7 @@ export const IMMUTABLE_ID_HEADER = { Prefer: 'IdType="ImmutableId"' } as const;
 /** `createdDateTime`/`lastModifiedDateTime` are NOT $select-able on calendarView. */
 export const EVENT_SELECT = "id,subject,start,end,isAllDay,isCancelled,showAs,responseStatus,categories";
 export const EVENT_PAGE_SIZE = 250;
-/** A broken nextLink loop would otherwise hang the view. Two weeks never come close. */
+/** A broken nextLink loop would otherwise hang the view. Six weeks never come close. */
 export const MAX_EVENT_PAGES = 10;
 
 /**
@@ -83,8 +83,10 @@ export const WORK_HOURS = { start: "07:00:00", end: "19:00:00" } as const;
 /** Core hours, shaded inside the grid. */
 export const BUSINESS_HOURS = { daysOfWeek: [1, 2, 3, 4, 5], startTime: "08:00", endTime: "17:00" };
 
-/** The planning status looks at this week and the next, whatever week is on screen. */
+/** The planning status looks ahead to the end of next week, whatever week is on screen. */
 export const STATUS_WINDOW_DAYS = 14;
+/** And this far back: a missed block keeps its task under "Overdue" until it is planned again. */
+export const STATUS_LOOKBACK_DAYS = 28;
 
 /**
  * The Tasks plugin's global filter, if the live vault uses one (implementation plan M0.2).

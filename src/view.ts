@@ -29,14 +29,14 @@ import { RemoteSource } from "./lib/remoteSource";
 import { isTodoTask, todoWebUrl, type TodoSnapshot } from "./lib/todo";
 import { GROUP_TITLE, isOverdue, listDate, PRIORITY_MARK } from "./lib/priority";
 import { ReadGate } from "./lib/readGate";
-import { blocksByTask, fetchRange, inRange, linkKey, plannerIdOf, plannerKey, planStatus, statusWindow, todoIdOf, todoKey } from "./lib/schedule";
+import { blocksByTask, fetchRange, inRange, linkKey, plannerIdOf, plannerKey, planStatus, statusWindow, todoIdOf, todoKey, weekStart } from "./lib/schedule";
 import { cleanTitle, eventBody, eventSubject, plannerEventBody, todoEventBody } from "./lib/subject";
 import { newBlockId, newTaskLines } from "./lib/taskLine";
 import { buildList, isOpen, type ListOptions } from "./lib/taskList";
 import { formatDue, formatSlot, formatSlotWithDate, plannerDay, shiftWorkdays } from "./lib/time";
 import type { MapResult } from "./lib/mapGraphEvents";
 import { toFullCalendarEvents, type BlockState, type CalendarSide, type EventProps } from "./lib/toFullCalendarEvents";
-import type { AnyTask, CalendarEvent, PlannerBucket, PlannerTask, PlanStatus, TimeRange, TodoTask, VaultTask } from "./lib/types";
+import type { AnyTask, Block, CalendarEvent, PlannerBucket, PlannerTask, PlanStatus, TimeRange, TodoTask, VaultTask } from "./lib/types";
 import { visibleHours } from "./lib/visibleHours";
 import { toggleDone, writeBlockId, writeNewTask } from "./vault";
 
@@ -853,7 +853,7 @@ export class PlannerView extends ItemView {
     statusOf: ((task: AnyTask) => PlanStatus) | null,
     byBlock: Map<string, VaultTask[]>,
     today: string,
-    weekEnd: Date,
+    week: TimeRange,
   ): CardData {
     const planner = isPlannerTask(task) ? task : null;
     const todo = isTodoTask(task) ? task : null;
@@ -866,12 +866,11 @@ export class PlannerView extends ItemView {
 
     let status: CardData["status"] = null;
     const plan = statusOf?.(task);
-    if (plan?.kind === "planned") {
-      const format = plan.next.start.getTime() >= weekEnd.getTime() ? formatSlotWithDate : formatSlot;
-      status = { text: format(plan.next.start, plan.next.end), muted: false };
-    } else if (plan?.kind === "past") {
-      status = { text: `past: ${formatSlot(plan.last.start, plan.last.end)}`, muted: true };
-    }
+    // Outside the current week a weekday alone is ambiguous.
+    const slot = ({ start, end }: Block) =>
+      (start.getTime() >= week.start.getTime() && start.getTime() < week.end.getTime() ? formatSlot : formatSlotWithDate)(start, end);
+    if (plan?.kind === "planned") status = { text: slot(plan.next), muted: false };
+    else if (plan?.kind === "past") status = { text: `past: ${slot(plan.last)}`, muted: true };
 
     const bucket =
       planner === null ? undefined : this.plannerSource.snapshot?.buckets.get(planner.planId)?.find((b) => b.id === planner.bucketId);
@@ -910,8 +909,8 @@ export class PlannerView extends ItemView {
     const index = this.plugin.index;
     const now = new Date();
     const today = plannerDay(now);
-    const weekEnd = new Date(statusWindow(now).start);
-    weekEnd.setDate(weekEnd.getDate() + 7);
+    const week = { start: weekStart(now), end: weekStart(now) };
+    week.end.setDate(week.end.getDate() + 7);
     const statusOf = this.statusFn();
     const byBlock = index.blockIndex();
     const tasks = [...index.tasks, ...(this.plannerSource.snapshot?.tasks ?? []), ...(this.todoSource.snapshot?.tasks ?? [])];
@@ -926,7 +925,7 @@ export class PlannerView extends ItemView {
     this.countEl?.setText(model.openCount === 0 ? "" : `${model.shownCount} of ${model.openCount} open`);
 
     const toRows = (tasks: AnyTask[]) =>
-      tasks.map((task) => ({ task, card: this.cardData(task, statusOf, byBlock, today, weekEnd) }));
+      tasks.map((task) => ({ task, card: this.cardData(task, statusOf, byBlock, today, week) }));
     const groups = model.groups.map((group) => ({ key: group.key, rows: toRows(group.tasks) }));
     const waiting = toRows(model.waiting);
     const { auth, todoAuth, settings } = this.plugin;

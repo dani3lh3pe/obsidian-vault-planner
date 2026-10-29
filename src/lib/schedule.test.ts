@@ -57,14 +57,14 @@ describe("parseTaskLink", () => {
 });
 
 describe("statusWindow", () => {
-  it("runs from this Monday for two weeks", () => {
+  it("runs from 28 days back to the end of next week", () => {
     const window = statusWindow(NOW);
-    expect(window.start.toISOString()).toBe("2026-09-21T00:00:00.000Z");
+    expect(window.start.toISOString()).toBe("2026-08-26T00:00:00.000Z");
     expect(window.end.toISOString()).toBe("2026-10-05T00:00:00.000Z");
   });
 
   it("treats Sunday as the end of the week, not the start", () => {
-    expect(statusWindow(new Date("2026-09-27T20:00:00Z")).start.toISOString()).toBe("2026-09-21T00:00:00.000Z");
+    expect(statusWindow(new Date("2026-09-27T20:00:00Z")).end.toISOString()).toBe("2026-10-05T00:00:00.000Z");
   });
 });
 
@@ -72,13 +72,13 @@ describe("fetchRange", () => {
   it("covers the status window even while a later week is on screen", () => {
     const displayed = { start: new Date("2026-10-12T00:00:00Z"), end: new Date("2026-10-17T00:00:00Z") };
     const range = fetchRange(displayed, NOW);
-    expect(range.start.toISOString()).toBe("2026-09-21T00:00:00.000Z");
+    expect(range.start.toISOString()).toBe("2026-08-26T00:00:00.000Z");
     expect(range.end.toISOString()).toBe("2026-10-17T00:00:00.000Z");
   });
 
   it("reaches back to an earlier week on screen", () => {
-    const displayed = { start: new Date("2026-09-07T00:00:00Z"), end: new Date("2026-09-12T00:00:00Z") };
-    expect(fetchRange(displayed, NOW).start.toISOString()).toBe("2026-09-07T00:00:00.000Z");
+    const displayed = { start: new Date("2026-08-10T00:00:00Z"), end: new Date("2026-08-15T00:00:00Z") };
+    expect(fetchRange(displayed, NOW).start.toISOString()).toBe("2026-08-10T00:00:00.000Z");
   });
 });
 
@@ -104,7 +104,7 @@ describe("blocksByTask", () => {
     const blocks = blocksByTask(
       [
         event("c", "2026-09-22T08:00:00Z", "2026-09-22T09:00:00Z", { taskLink: "Vault|t-1", isCancelled: true }),
-        event("old", "2026-09-14T08:00:00Z", "2026-09-14T09:00:00Z", { taskLink: "Vault|t-1" }),
+        event("old", "2026-08-24T08:00:00Z", "2026-08-24T09:00:00Z", { taskLink: "Vault|t-1" }),
       ],
       "Vault",
       window,

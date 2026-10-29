@@ -141,7 +141,8 @@ offer no customer. A change relabels the open planner at once. A folder that was
 - **Delete a block:** right-click the block → "Delete block…".
 - **Complete:** the checkbox on the card (through the Tasks plugin). The blocks stay in Outlook;
   booked time is history.
-- **Past:** a task whose blocks are all over shows "past: …" and counts as unplanned again.
+- **Past:** a task whose blocks are all over shows "past: …", counts as unplanned again and stands
+  under "Overdue" until it is planned again. Blocks older than 28 days are forgotten.
 - **Planner tasks** are listed under the customer "Planner", with plan and bucket. "Urgent" and
   "Important" from Planner count as important. A click opens the task in Planner, a right-click
   moves it to another bucket, the checkbox completes it in Planner. If it is also assigned to

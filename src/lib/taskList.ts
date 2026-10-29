@@ -66,6 +66,8 @@ export function buildList(
   const waiting: AnyTask[] = [];
   for (const task of visible) {
     if (task.isWaiting) waiting.push(task);
+    // A missed block is overdue until the task is planned again, whatever its own date says.
+    else if (statusOf?.(task).kind === "past") groups[GROUP_ORDER.indexOf("overdue")].tasks.push(task);
     else groups[GROUP_ORDER.indexOf(groupOf(dateOf(task), today))].tasks.push(task);
   }
   return { groups, waiting, customers, openCount: open.length, shownCount: visible.length };

@@ -87,7 +87,7 @@ contradict verified pitfalls. Both are corrected below, and the scope is cut.
 | 15 | "Use" the Tasks API, otherwise own `[ ]→[x]` | `executeToggleTaskDoneCommand` is a pure string function (since Tasks 7.2.0) and returns only text, which the plugin writes itself. Without the Tasks API there is no completing | A self-built tick-off loses the follow-up task on `🔁` without anyone noticing |
 | 16 | Conflict check: line at the cached number == `raw` | Find the line in the **current** content by block id or unique raw text, otherwise abort | Claude and LiveSync insert lines above it. Then the number shifts, the text does not |
 | 17 | 13 settings | Only `tenantId` and `clientId`, everything else as a constant in `src/config.ts`. Since M6 the Planner switch joins them | One user, one vault |
-| 18 | Banner "N plans expired" plus "Back to backlog" (removes `⏳`) | Status "past" (all blocks over, task open). It is shown and counts as unplanned. No button | Without `⏳` there is nothing to remove. Planning again or letting the week pass resolves the state by itself |
+| 18 | Banner "N plans expired" plus "Back to backlog" (removes `⏳`) | Status "past" (all blocks over, task open). It is shown, counts as unplanned and, since M8.5, lists the task under "Overdue". No button | Without `⏳` there is nothing to remove. Planning again resolves the state, or 28 days passing |
 | 19 | Popover for foreign events, "Open in Outlook", "Complete task" in the block menu, refresh button | Block menu with "Open task" and "Delete block…", foreign events get a tooltip | None of this speeds up the morning routine. Completing sits on the card, refreshing runs by itself |
 | 20 | Auth only in phase 3 | In M1, together with reading the calendar | Risk first: the unknowns are the tenant policy and FullCalendar in Obsidian, not the task list |
 | 21 | Example line `… 📅 2026-09-25 ➕ 2026-09-24 ([[…capture]])` | The triage rule puts the source link **before** the emoji fields; existing lines are cleaned up once (M5) | Tasks reads the line "backwards from the end", and only block links and tags are allowed after the fields. With the link at the end, `📅` **and** `➕` are invisible. That breaks the draft's own rule from section 1.2 |
@@ -197,9 +197,9 @@ The live vault runs on 1.13.x.
 
 ### Planning status (derived, never stored)
 
-**Status window:** from Monday of the **current** week, 00:00, to 14 calendar days later. It is
-computed with date arithmetic, not in milliseconds, so the switch to summer time does not
-interfere.
+**Status window:** from 28 days before today, 00:00, to 14 calendar days after Monday of the
+**current** week (M8.5: the look-back keeps a missed block visible). It is computed with date
+arithmetic, not in milliseconds, so the switch to summer time does not interfere.
 
 **What is loaded** is the envelope of the displayed week and the status window, with a single
 `calendarView` call. Each part sees only its own slice of it:
@@ -219,7 +219,7 @@ is `<vaultName>|<blockId>` into a `Map<blockId, Block[]>`, sorted by start. Per 
 | Status | Condition | Card status line | With "unplanned only" |
 | --- | --- | --- | --- |
 | planned | a block with `end > now` (future or running right now) | next block, e.g. "Wed 10:00–11:00"; with a date outside the current week | hidden |
-| past | blocks in the status window, all with `end ≤ now` | "past: Mon 10:00", dimmed | visible |
+| past | blocks in the status window, all with `end ≤ now` | "past: Mon 10:00", dimmed; with a date before the current week | visible |
 | unplanned | no block in the status window | – | visible |
 
 - **Ready:** The calendar is *ready* when you are signed in and the last read for the current
@@ -1006,7 +1006,15 @@ vault `CLAUDE.md` governs that, not this repo.
 under "No date". Now the list date is the earlier of the task's own date and the day of the
 next block (`buildList`, derived from the loaded calendar like the status, invariant 1).
 A block never moves a task back: overdue stays overdue, due today stays today. Once
-the block is over ("past"), the task's own date applies again.
+the block is over ("past"), the task is overdue (8.5).
+
+**8.5 A missed block is overdue (2026-10-29):** Daniel saw a task whose block had ended that
+morning under "No date" and called it a bug: it belongs under "Overdue" until he plans it again.
+Decided with Daniel: every task whose blocks are all over goes to "Overdue", whatever its own date
+says, a block from earlier today too. Within the group the order stays by the task's own date, so a
+missed block without one comes after every deadline. So that Monday still shows Friday's leftovers, the status window reaches
+28 days back (`STATUS_LOOKBACK_DAYS`); older blocks drop out and the task falls back to its own
+date. Applies to Planner and To Do tasks too: the list does not tell the sources apart.
 
 **Open:** What should dragging a card within the list change: priority, date or only
 the order? Every variant that writes into the task extends invariant 2 or 7. Daniel decides
@@ -1022,6 +1030,9 @@ once he has used the new list for a while.
 | A Planner task with priority "Urgent" | It carries 🔺 |
 | Drag a task without a date to today | It moves to "Today" as soon as the calendar has been read again |
 | Drag an overdue task to today | It stays under "Overdue", the status line shows the block |
+| A task whose only block ended earlier today (8.5) | It is under "Overdue" with "past: …"; dragging it into a free slot later today moves it to "Today" |
+| A task whose only block was last week (8.5) | It is under "Overdue", the status line shows the date ("past: Fri 23/10, 07:00–08:00") |
+| Complete a planned recurring To Do in the To Do app (8.5) | The next occurrence is NOT under "Overdue". If it is, To Do kept the task id for it (derived from EWS, not documented for `todoTask`), and the old block now counts for the new occurrence |
 | Drag "Update the ADR list" (has `[aufwand:: 90m]`) into the calendar | The block is one hour long, card and subject show no `[aufwand::]` |
 
 ## M9 — Microsoft To Do, personal account (in planning)

@@ -106,7 +106,7 @@ A block is ours when it carries the single-value extended property
 - **`$expand` on calendarView:** documented only for single events; a Microsoft employee confirms
   it for calendarView (Q&A 462964); one report says the property vanishes when combined with
   `$select` (Q&A 1180665). **Not verified here yet — implementation plan M1.0.** If it vanishes only
-  with `$select`, drop `$select` (two weeks of events is a small payload). Record the result
+  with `$select`, drop `$select` (six weeks of events is a small payload). Record the result
   in this section with the date.
 - `mapGraphEvents` takes the **first** expanded property's value and does not compare its id:
   the `$filter` already chose it, and Graph may echo the id in another spelling.
@@ -190,7 +190,7 @@ planned) and can be moved — for recurring To Dos too.
 | --- | --- |
 | `Prefer: outlook.timezone` | Asymmetry within one request |
 | `/me/events` for reading | Client-side series expansion, exceptions, cancellations |
-| Delta query, webhooks | A two-week read is small and always correct; no public endpoint |
+| Delta query, webhooks | A six-week read (four back, two ahead) is small and always correct; no public endpoint |
 | `categories` or a subject prefix as the marker | The user can strip them; the property they cannot |
 | Retry/backoff on 429 | One user: a notice and "Retry" are more honest than a hidden wait |
 | Mirroring the plan into the vault (`⏳`, a sync service, an event cache) | A second store drifts; see CLAUDE.md, "Invariants" |

@@ -143,7 +143,6 @@ describe("buildList", () => {
       "over midnight": planned("2026-09-23T21:30:00Z"),
       "overdue, block today": planned(`${TODAY}T09:00:00Z`),
       "due today, block Monday": planned("2026-09-28T09:00:00Z"),
-      "past": { kind: "past", last: { eventId: "e", start: new Date(`${TODAY}T06:00:00Z`), end: new Date(`${TODAY}T07:00:00Z`) } },
     };
     const tasks = [
       task("no date, block today"),
@@ -151,15 +150,24 @@ describe("buildList", () => {
       task("over midnight"),
       task("overdue, block today", { due: "2026-09-20" }),
       task("due today, block Monday", { due: TODAY }),
-      task("past"),
     ];
     const model = buildList(tasks, (t) => statuses[t.description], OPTIONS, TODAY);
     const group = (key: string) => model.groups.find((g) => g.key === key)?.tasks.map((t) => t.description);
     expect(group("overdue")).toEqual(["overdue, block today"]);
     expect(group("today")).toEqual(["due today, block Monday", "no date, block today", "over midnight"]);
     expect(group("week")).toEqual(["no date, block Monday"]);
-    // A block that is over no longer plans anything: the task falls back to its own date.
-    expect(group("none")).toEqual(["past"]);
+  });
+
+  it("keeps a task with a missed block under Overdue until it is planned again", () => {
+    // A block from this morning that is over: overdue, not today.
+    const missed: PlanStatus = { kind: "past", last: { eventId: "e", start: new Date(`${TODAY}T05:00:00Z`), end: new Date(`${TODAY}T06:00:00Z`) } };
+    const tasks = [task("missed"), task("missed, due later", { due: "2026-10-20" }), task("overdue", { due: "2026-09-20" }), task("unplanned")];
+    const model = buildList(tasks, (t) => (t.description.startsWith("missed") ? missed : { kind: "unplanned" }), OPTIONS, TODAY);
+    const group = (key: string) => model.groups.find((g) => g.key === key)?.tasks.map((t) => t.description);
+    // By their own date, like every group: a missed block without one comes last.
+    expect(group("overdue")).toEqual(["overdue", "missed, due later", "missed"]);
+    expect(group("later")).toEqual([]);
+    expect(group("none")).toEqual(["unplanned"]);
   });
 
   it("puts To Do tasks into the date groups and under Waiting for, with one To Do filter entry", () => {

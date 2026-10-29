@@ -30,8 +30,9 @@ routes them there too.
   was decided on the inbox skill's `git commit`; the vault had no git and no `CLAUDE.md`, which
   surfaced only in rounds 5 and 7.)
 - **Does the calendar count?** Blocks are the planning status (Invariant 1). Every grouping, filter,
-  count or sort has to decide whether a block counts or only the task line does. (2026-09-29: a
-  task dragged onto today stayed under "No date", fixed in M8.4.)
+  count or sort has to decide whether a block counts or only the task line does, a block that is
+  over too. (2026-09-29: a task dragged onto today stayed under "No date", fixed in M8.4.
+  2026-10-29: a task whose block was over fell back to "No date"; since M8.5 it is overdue.)
 - **Planner tasks too?** They have no `⏳` and no block id, their priority 0–10 maps onto Tasks
   priorities, their date is an instant, and they allow only two writes. Decide per feature
   whether and how it applies to them, not after the vault side is built.

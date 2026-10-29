@@ -1,4 +1,4 @@
-import { STATUS_WINDOW_DAYS } from "../config";
+import { STATUS_LOOKBACK_DAYS, STATUS_WINDOW_DAYS } from "../config";
 import { isPlannerTask } from "./planner";
 import { isTodoTask } from "./todo";
 import type { AnyTask, Block, CalendarEvent, PlanStatus, TimeRange } from "./types";
@@ -53,14 +53,20 @@ export function parseTaskLink(link: string | null, vaultName: string): string | 
   return link.startsWith(prefix) && link.length > prefix.length ? link.slice(prefix.length) : null;
 }
 
-/**
- * Monday of the current week, 00:00 local, to STATUS_WINDOW_DAYS later. Counted in calendar days,
- * not milliseconds, so a DST change inside the window cannot shift its end by an hour.
- */
-export function statusWindow(now: Date): TimeRange {
+/** Monday of the current week, 00:00 local. */
+export function weekStart(now: Date): Date {
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-  const end = new Date(start);
+  return start;
+}
+
+/**
+ * STATUS_LOOKBACK_DAYS before today, 00:00 local, to STATUS_WINDOW_DAYS after this Monday. Counted
+ * in calendar days, not milliseconds, so a DST change inside the window cannot shift it by an hour.
+ */
+export function statusWindow(now: Date): TimeRange {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - STATUS_LOOKBACK_DAYS);
+  const end = weekStart(now);
   end.setDate(end.getDate() + STATUS_WINDOW_DAYS);
   return { start, end };
 }
@@ -102,8 +108,8 @@ export function blocksByTask(
 }
 
 /**
- * planned: a block that has not ended (running counts). past: blocks, all over — the task
- * counts as unplanned again, no button needed. unplanned: no block in the window.
+ * planned: a block that has not ended (running counts). past: blocks, all over — the task is
+ * overdue until it is planned again, no button needed. unplanned: no block in the window.
  */
 export function planStatus(blocks: readonly Block[] | undefined, now: Date): PlanStatus {
   if (blocks === undefined || blocks.length === 0) return { kind: "unplanned" };
