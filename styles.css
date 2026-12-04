@@ -480,6 +480,8 @@ body {
 
 /* Too short for two lines: title beside the time, below it only when fewer than 6em are left. */
 .vault-planner-view .fc .fc-timegrid-event-short .vp-event-text {
+  /* Full width: shrunk to its content, a title shorter than 6em would always wrap. */
+  flex: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -488,7 +490,5 @@ body {
 
 .vault-planner-view .fc .fc-timegrid-event-short .vp-event-title {
   flex: 1 1 6em;
-  /* Without it a long title's minimum width is the whole title, and it wraps below the time. */
-  min-width: 0;
   white-space: nowrap;
 }
