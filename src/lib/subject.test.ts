@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanTitle, eventBody, eventSubject, todoEventBody } from "./subject";
+import { cleanTitle, eventBody, eventSubject, githubEventBody, todoEventBody } from "./subject";
 
 describe("cleanTitle", () => {
   it("drops a parenthesised source link and the effort field", () => {
@@ -42,6 +42,14 @@ describe("eventBody", () => {
 
   it("leaves out a missing project", () => {
     expect(eventBody({ path: "10_Kunden/K/K.md", customer: "K", project: null }, "Vault")).not.toContain("Project:");
+  });
+});
+
+describe("githubEventBody (M12)", () => {
+  it("names the project and links the issue", () => {
+    expect(githubEventBody({ project: "Management", url: "https://github.com/acme/r/issues/9" })).toBe(
+      "Focus block from Obsidian\nGitHub: Management\nhttps://github.com/acme/r/issues/9",
+    );
   });
 });
 

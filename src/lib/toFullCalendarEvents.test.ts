@@ -85,12 +85,14 @@ describe("toFullCalendarEvents", () => {
   });
 
   it("colours our blocks by source, never by a category someone added in Outlook", () => {
-    const [vault, planner] = map([
+    const [vault, planner, github] = map([
       event({ taskLink: "Vault|t-1", categories: ["Customer A"] }),
       event({ taskLink: "planner:abc", categories: ["Customer A"] }),
+      event({ taskLink: "github:I_1", categories: ["Customer A"] }),
     ]);
     expect(vault.classNames).toEqual(["vp-block", "vp-block-open"]);
     expect(planner.classNames).toEqual(["vp-block", "vp-block-open", "vp-source-planner"]);
+    expect(github.classNames).toEqual(["vp-block", "vp-block-open", "vp-source-github"]);
   });
 
   it("keeps the private calendar apart: own id prefix, own colour, no work categories (M9)", () => {

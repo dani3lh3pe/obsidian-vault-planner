@@ -1,4 +1,5 @@
 import { STATUS_LOOKBACK_DAYS, STATUS_WINDOW_DAYS } from "../config";
+import { isGithubTask } from "./github";
 import { isPlannerTask } from "./planner";
 import { isTodoTask } from "./todo";
 import type { AnyTask, Block, CalendarEvent, PlanStatus, TimeRange } from "./types";
@@ -6,7 +7,7 @@ import type { AnyTask, Block, CalendarEvent, PlanStatus, TimeRange } from "./typ
 /**
  * Which task is planned, derived from the calendar on every render — never stored. The event's
  * extended property is the only link: "<vaultName>|<blockId>" for a vault task, "planner:<taskId>"
- * for a Planner task — which needs no vault write at all.
+ * for a Planner task, "todo:<taskId>" and "github:<issueId>" likewise — none needs a vault write.
  */
 
 /**
@@ -35,20 +36,32 @@ export function todoIdOf(key: string): string | null {
   return key.startsWith(TODO_KEY) && key.length > TODO_KEY.length ? key.slice(TODO_KEY.length) : null;
 }
 
+/** A GitHub issue's link (M12): vault-independent, its node id. Its blocks live in the work calendar. */
+const GITHUB_KEY = "github:";
+
+export function githubKey(issueId: string): string {
+  return `${GITHUB_KEY}${issueId}`;
+}
+
+export function githubIdOf(key: string): string | null {
+  return key.startsWith(GITHUB_KEY) && key.length > GITHUB_KEY.length ? key.slice(GITHUB_KEY.length) : null;
+}
+
 /** The key a task's blocks carry — null for a vault task that was never booked. */
 export function linkKey(task: AnyTask): string | null {
   if (isPlannerTask(task)) return plannerKey(task.id);
   if (isTodoTask(task)) return todoKey(task.id);
+  if (isGithubTask(task)) return githubKey(task.id);
   return task.blockId;
 }
 
 /**
  * The key an event links to: a block id only for THIS vault (the test vault shares the calendar),
- * a Planner or To Do key in any vault.
+ * a Planner, To Do or GitHub key in any vault.
  */
 export function parseTaskLink(link: string | null, vaultName: string): string | null {
   if (link === null) return null;
-  if (plannerIdOf(link) !== null || todoIdOf(link) !== null) return link;
+  if (plannerIdOf(link) !== null || todoIdOf(link) !== null || githubIdOf(link) !== null) return link;
   const prefix = `${vaultName}|`;
   return link.startsWith(prefix) && link.length > prefix.length ? link.slice(prefix.length) : null;
 }

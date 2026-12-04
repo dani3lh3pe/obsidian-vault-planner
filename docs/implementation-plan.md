@@ -1265,6 +1265,116 @@ and reads neither a note nor Graph.
 | A block planned before M11 | Still shows as planned: the link is the extended property, not the name |
 | Live vault: choose `10_junis/Kunden` and `10_junis/Intern` | "+" offers Intern with its topic notes, each customer with its `Projects/` and `Meetings/` notes |
 
+## M12 — GitHub Project as a third remote source (done as code, M12.0 open)
+
+**Trigger (2026-12-04):** the company's management work moved to a GitHub Project (v2) of the
+organisation: issues of one private repo, a single-select `Status` (Backlog, Up next, In Progress,
+Blocked, Done), a date field `Fällig` and an iteration field `Woche`. Read on 2026-12-04 with the
+GraphQL API: the board view has no filter, the workflows "Item closed" (→ Done) and "Auto-close
+issue" (Done → closed) are on, the org plan has no SAML SSO.
+
+**Decided with Daniel (2026-12-04):**
+
+- The list shows every open issue of the project assigned to Daniel, Backlog included. The view's
+  filter is not used (it has none); the plugin filters by assignee itself.
+- Sign-in is a fine-grained personal access token pasted into the settings, kept in
+  `app.secretStorage` under its own name, never in `data.json`. The project URL is a setting in
+  `data.json` (the repository is public, no org name in the code). A switch "GitHub Project", off by
+  default. **Invariant change:** `api.github.com` becomes the third host (Invariant 5), the token the
+  third secret (Invariant 6).
+- **One write, only on a click:** ticking off closes the issue as completed; the
+  project's "Item closed" workflow sets Done. If the issue is assigned to other people too, a dialog
+  asks first. No status change from the plugin.
+- Date: `Fällig`, otherwise the last day of the `Woche` iteration (its start + duration − 1).
+- Status: In Progress → in progress, Blocked → "Waiting for", Backlog and Up next → open, Done and
+  closed issues are not listed.
+- Blocks go to the work calendar, linked by `github:<issue node id>` (survives a transfer to
+  another repo). The customer filter gets "GitHub", the card shows the project title and its own
+  colour, a click opens the issue. Labels are not shown.
+- **Rejected: OAuth device flow.** A registered OAuth app, org approval and a token refresh path are
+  more code than the whole read path; the price of the token is re-pasting it when it expires.
+- **Rejected: status changes (like a Planner bucket move).** Nothing in the morning flow needs them.
+- Failures behave like Planner's (`RemoteSource`): a hint above the list, the last cards stay,
+  calendar and the other sources untouched, no retry. Own texts: no token ("paste a token in the
+  settings"), 401 (invalid or expired), 403 / "Resource not accessible" (no access to project or
+  issues), project not found, rate limit (the next tick tries again).
+- The URL setting takes `github.com/orgs/<org>/projects/<n>` and ignores a trailing `/views/…`;
+  user projects are not supported; an invalid URL is flagged in the settings.
+- Read on its own 60 s tick and on return to the view (at most every 30 s); 100 items a page, at
+  most 10 pages, beyond that a "not all items read" hint. No priority field: GitHub cards have none.
+- Only issues are listed: pull requests and draft issues are left out silently; items whose content
+  the token cannot see (`content: null`) are counted and reported.
+- No `If-Match` (GitHub has none for issue `PATCH`): closing an already closed issue is harmless,
+  a forced read follows. The "assigned to others" dialog uses the last read.
+- **M12.0:** paste the token, one read on Windows — proves the org lets a fine-grained PAT see an
+  org project (resource owner the org, only the one repo, Issues read/write, Metadata read, org
+  Projects read). If not: a classic PAT with `repo` and `read:project`. The token is per device.
+- The whole project is read, not only Daniel's issues, so a block knows its state as Planner's do
+  (`blockState`): switched off or not read yet → nothing said; issue closed → pale with a check,
+  "Task completed or no longer in GitHub"; removed from the project → "Task not found"; assigned to
+  someone else since → still open.
+- Subject: the issue title. Body: "Focus block from Obsidian", "GitHub: `<project title>`", the issue
+  URL. The card: title, project title as the project, the number of other assignees.
+- Colour violet, `oklch(0.52 0.12 300)`, the lightness of Planner and To Do.
+- Settings section "GitHub Project": the switch, the URL, a password field for the token that shows
+  only "stored" / "not set" (emptied deletes the secret). Switch on without URL or token → a hint
+  naming the settings. A changed URL or token drops the old cards and reads at once. No test button.
+- Archived items are left out (as on the board); an open issue without `Status` reads as open. A
+  failed close leaves the card open, the next read releases its mark, like a failed Planner write.
+- **Left out:** creating issues from "+", labels, changing `Woche` or `Fällig`, several projects,
+  user projects.
+- Review level high (a write, a secret, a host); `invariant-reviewer` before the commit, its brief
+  extended by `api.github.com` and the issue close. `CLAUDE.md` gets the Invariant 5/6 changes,
+  Invariant 9 and the `github:` link; README a token section; this milestone a verification table.
+
+**M12 done as code (2026-12-04).** Spec in `.scratch/m12-github-project/spec.md` (not versioned).
+`src/github.ts` is the one door (`requestUrl`, `GITHUB_GRAPHQL_URL` only), `src/lib/github.ts` the
+request bodies, the answer classifier and the mapping. Decided while building: the close is the
+GraphQL `closeIssue` mutation (`stateReason: COMPLETED`), not the REST `PATCH` — same effect, one
+endpoint and one error parser; the write mark's etag is the issue's `updatedAt` (the state would
+hang on "Saving…" if the issue is reopened before the next read); the token field starts empty with
+a "Remove" button (pre-filled, a pasted token would join the old one); GraphQL errors that all point
+into single items keep the data and count those items as unreadable; a GitHub block's menu has
+"Open in GitHub"; the hint names the
+settings instead of a button (Obsidian has no public API to open a settings tab).
+
+**Verified for M12 (2026-12-04, live with a classic token and by schema introspection):**
+- `items` leaves archived items out by default (`archivedStates = [NOT_ARCHIVED]`); a field not
+  set, or a field name that does not exist, comes back `null` without an error.
+- A draft or a pull request has `content: {}` (not null) when only `... on Issue` is selected; an
+  unreadable item has `type: REDACTED` (documented; its `content: null` is derived).
+- A project number that does not exist: HTTP 200, `projectV2: null`, `errors[].type NOT_FOUND`. A
+  bad token: HTTP 401 with a REST body and no `errors`. No `User-Agent`: HTTP 403 in plain text.
+  An oversized query: HTTP 200 with data and `RESOURCE_LIMITS_EXCEEDED` errors.
+- Iteration `duration` is in days, `startDate` and date values are plain `yyyy-mm-dd`.
+- The plugin's own query and mapping, run read-only against the live project with `gh` (a `tsx`
+  script importing `src/lib/github.ts`): 58 items, none unreadable, 14 listed, `updatedAt` as etag.
+- Not verified: the FORBIDDEN / INSUFFICIENT_SCOPES and RATE_LIMITED bodies, how an item the token
+  cannot read arrives (REDACTED or an item-level error — both handled), `closeIssue` on an already
+  closed issue, whether `requestUrl` sends our `User-Agent`, a fine-grained PAT reading an org
+  project through GraphQL — M12.0.
+
+**Verification M12** (manual, Windows):
+
+| Action | What it proves |
+| --- | --- |
+| M12.0: paste the fine-grained PAT and the project URL (with `/views/2`), switch on | "Loading GitHub items…", then violet cards for the open issues assigned to you and nothing else: the org lets the PAT read the project |
+| Switch on with no token | "GitHub Project: enter the project URL and a token …", no cards, the calendar unaffected |
+| An issue with only `Woche` set | "due" the Sunday of that week |
+| An issue with Status Blocked | It is under "Waiting for" |
+| Drag a GitHub card into a gap | A violet block in the work calendar, body "GitHub: …" and the issue URL; the card shows as planned |
+| Tick off an issue only you have | Closed on GitHub, Status Done; the card disappears after "Saving…", its block turns pale with a check, tooltip "Task completed or no longer in GitHub" |
+| Tick off an issue with another assignee | First the dialog "Close issue?" naming the issue |
+| Click a card | The issue opens in the browser |
+| Revoke the token on GitHub, wait a minute | "GitHub token invalid or expired …"; the last cards stay, the rest keeps running |
+| "Remove" next to the token | The cards go, the hint asks for a token; "Not set." in the settings |
+| Paste a new token into the field and leave it | "Stored on this device.", the field is empty again, the cards come back |
+| Remove an issue that has a block from the project | Its block turns dashed, tooltip "Task not found" |
+| Right-click a GitHub block | "Open in GitHub" opens the issue |
+| Paste a token and close the settings with Escape | "Stored on this device." when reopened |
+| Switch off | GitHub cards and hints disappear, GitHub blocks show no state |
+| Light and dark theme, and the drag preview | Violet is readable with white text |
+
 ## M5 — Go-live in the real vault
 
 **Moved up (with Daniel, 2026-09-30):** The plugin has been running in the real vault since 2026-09-29, before the

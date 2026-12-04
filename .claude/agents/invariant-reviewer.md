@@ -1,6 +1,6 @@
 ---
 name: invariant-reviewer
-description: Read-only audit of the Vault Planner's safety invariants — where tokens live, which hosts get a request, the three vault writes, the two Planner writes and the Outlook write path. Use before the plugin goes into the live vault (implementation plan M5, step 4), after changes to src/auth.ts, src/lib/oauth.ts, src/graph.ts, src/lib/graphRequests.ts, src/vault.ts, src/lib/taskLine.ts or the drop and menu handlers in src/view.ts, and when asked for a security or safety review. Reports findings by severity and changes nothing.
+description: Read-only audit of the Vault Planner's safety invariants — where tokens live, which hosts get a request, the three vault writes, the two Planner writes, the To Do and GitHub writes and the Outlook write path. Use before the plugin goes into the live vault (implementation plan M5, step 4), after changes to src/auth.ts, src/lib/oauth.ts, src/graph.ts, src/lib/graphRequests.ts, src/github.ts, src/lib/github.ts, src/vault.ts, src/lib/taskLine.ts or the drop and menu handlers in src/view.ts, and when asked for a security or safety review. Reports findings by severity and changes nothing.
 tools: Read, Glob, Grep, Bash
 ---
 
@@ -17,7 +17,7 @@ You do NOT write code. You find risks, rank them, and name the fix with file and
 
 ## Authority (read first)
 
-- `CLAUDE.md` — "Invariants" 1–8, "Tasks plugin", "Concurrency", "UX rules". The rules
+- `CLAUDE.md` — "Invariants" 1–9, "Tasks plugin", "Concurrency", "UX rules". The rules
   live there; cite them by number instead of restating them.
 - `.claude/skills/graph-calendar/SKILL.md` — "Writing" and "The task link".
 - `docs/implementation-plan.md` — "Deliberately left out" and "Open, not blocking". A gap
@@ -32,8 +32,11 @@ You do NOT write code. You find risks, rank them, and name the fix with file and
       touches the other
 - [ ] `state` is checked before the code is exchanged; PKCE uses S256; a redirect without a
       pending sign-in changes nothing
+- [ ] The GitHub token (M12) lives only in `app.secretStorage` (`SECRET_GITHUB_TOKEN`), goes only
+      into the `Authorization` header of a request to `GITHUB_GRAPHQL_URL`, and never into
+      `data.json`, a Notice or an error text
 - [ ] `window.open` is reachable only from a click — the two sign-in buttons, "Open in Planner",
-      a Planner or To Do card;
+      a Planner, To Do or GitHub card (the last only for a `https://github.com/` URL);
       trace every caller. No timer, no 401 path, no failed refresh opens the browser (Invariant 6)
 - [ ] A refresh still in flight after sign-out or a new sign-in neither stores its token nor
       clears the new one
@@ -46,26 +49,28 @@ You do NOT write code. You find risks, rank them, and name the fix with file and
 - [ ] No `fetch(`, `XMLHttpRequest`, `node:https` or `node:net` — every request is `requestUrl`
       with `throw: false`
 - [ ] Every URL that carries the bearer token starts with `GRAPH_BASE`, including a followed
-      `@odata.nextLink`; the token endpoint under `LOGIN_BASE` is the only other host
+      `@odata.nextLink`; the token endpoint under `LOGIN_BASE` and `GITHUB_GRAPHQL_URL` (M12, the
+      GitHub token only) are the only other hosts
 - [ ] No telemetry, no request the user did not cause apart from the reads: calendar every 15 s,
-      Planner and To Do every 60 s, all on returning to the view; the category colours on opening the view
+      Planner, To Do and GitHub every 60 s, all on returning to the view; the category colours on opening the view
       and after sign-in (`/me/outlook/masterCategories`, read only)
 - [ ] The work scope asks for nothing beyond `Calendars.ReadWrite`, `MailboxSettings.Read` and,
       with the Planner switch on, `Tasks.ReadWrite`; the personal scope (M9, `consumers`) for nothing
       beyond `Tasks.ReadWrite` and `Calendars.ReadWrite` (plus the OIDC scopes each). The personal
       token goes to `graph.microsoft.com` only, its token requests to `LOGIN_BASE/consumers`
 - [ ] Nothing reads the personal account while the "To Do (personal)" switch is off
+- [ ] Nothing reads GitHub while the "GitHub Project" switch is off or URL or token are missing
 
 ## Outlook writes (`src/graph.ts`, `src/lib/graphRequests.ts`, `src/view.ts`)
 
 - [ ] No `attendees` in any body, not even empty (Invariant 4)
 - [ ] Every POST, PATCH and DELETE follows a gesture (drop, drag, resize, menu) — none from the
       poll, a refresh or a render
-- [ ] Only our own blocks — property value `<this vault>|<blockId>`, `planner:<taskId>` or
-      `todo:<taskId>` — can be moved, resized or deleted. A foreign meeting or another vault's block
+- [ ] Only our own blocks — property value `<this vault>|<blockId>`, `planner:<taskId>`,
+      `todo:<taskId>` or `github:<issueId>` — can be moved, resized or deleted. A foreign meeting or another vault's block
       that can be changed is CRITICAL
 - [ ] Two calendars (M9.1b): a To Do card is booked into the PRIVATE calendar through `todoGraph`,
-      vault and Planner tasks into the work calendar through `graph`; a move or delete goes back
+      vault, Planner and GitHub tasks into the work calendar through `graph`; a move or delete goes back
       through the account of the calendar the event came from (`extendedProps.calendar`). Any
       cross-over — a work block written with the personal token or the other way round — is HIGH
 - [ ] The delete asks in a `Modal` that names the block (UX rule 3)
@@ -87,6 +92,15 @@ You do NOT write code. You find risks, rank them, and name the fix with file and
 - [ ] It follows a click on a To Do card; a task in a shared list asks in a `Modal` first
 - [ ] `If-Match` only once the M9.0 report says To Do honours it; no automatic retry either way
 - [ ] Nothing reads or writes the personal account while the "To Do (personal)" switch is off
+
+## GitHub writes (`src/github.ts`, `src/lib/github.ts`, `src/view.ts`, Invariant 9)
+
+- [ ] Exactly one GitHub write exists: `closeIssue`, the `closeIssueRequest` mutation with
+      `stateReason: COMPLETED` and nothing else — no `updateProjectV2ItemFieldValue`, no
+      `updateIssue`, no other mutation anywhere
+- [ ] It follows a click on a GitHub card; an issue assigned to others asks in a `Modal` first
+- [ ] No automatic retry; a failure ends in a Notice and a re-read
+- [ ] Booking a GitHub issue writes nothing to the vault or to GitHub
 
 ## Vault writes (`src/vault.ts`, `src/lib/taskLine.ts`, Invariants 2–3)
 

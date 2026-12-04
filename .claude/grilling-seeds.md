@@ -40,6 +40,10 @@ routes them there too.
   Outlook gets blocks without `attendees` and without `categories`. A third write is its own
   decision with an invariant change and a high-level review, never a detail. (2026-09-29:
   "change the priority by drag and drop" would have been a third write in both.)
+- **A new service outside Microsoft?** It changes Invariants 5 and 6 (a host, a secret), so ask
+  how its token gets in and out (pasted, expired, replaced, removed) and read its error shapes before
+  the hint texts settle. (2026-12-04, M12 GitHub: a pre-filled token field took a pasted
+  replacement as an addition, and GraphQL fails at HTTP 200 — both surfaced only in review.)
 - **A new Graph scope?** A new scope signs Daniel out once, and while consent is missing there
   is no calendar at all, unless a settings switch offers a way out. Planner has one, the category
   colours (`MailboxSettings.Read`, M7) deliberately do not. Settle the escape hatch before building.

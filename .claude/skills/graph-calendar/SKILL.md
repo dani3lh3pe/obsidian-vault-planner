@@ -102,6 +102,9 @@ A block is ours when it carries the single-value extended property
   extended properties on events work for personal accounts (`Calendars.ReadWrite`). The same rules
   as the work calendar: UTC reads, wall-clock writes, the IdType header, never `attendees`. In the
   grid its events carry a `private:` id prefix, so the two calendars cannot collide.
+- **A GitHub issue's block carries `github:<issue node id>`, no vault name** (M12), in the work
+  calendar through the work token. Node ids (`I_kwDO…`) hold no `:` after the prefix and never
+  read as `<vaultName>|<blockId>`; they survive moving the issue to another repo.
 - **The POST response does not contain the property** (documented). The next read shows it.
 - **`$expand` on calendarView:** documented only for single events; a Microsoft employee confirms
   it for calendarView (Q&A 462964); one report says the property vanishes when combined with

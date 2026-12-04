@@ -50,6 +50,11 @@ export function todoEventBody(task: { project: string }, webUrl: string): string
   return ["Focus block from Obsidian", `To Do: ${task.project}`, webUrl].join("\n");
 }
 
+/** The same for a GitHub issue (M12): its project, and the issue. */
+export function githubEventBody(task: { project: string; url: string }): string {
+  return ["Focus block from Obsidian", `GitHub: ${task.project}`, task.url].join("\n");
+}
+
 /** The same for a Planner task: its plan, and the way to it without Obsidian. */
 export function plannerEventBody(task: { project: string | null }, webUrl: string): string {
   return ["Focus block from Obsidian", `Planner: ${task.project ?? "unknown plan"}`, webUrl].join("\n");

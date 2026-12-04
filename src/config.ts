@@ -1,7 +1,7 @@
 /**
  * Everything the plugin does not ask the user for. One user, one vault: constants, not settings.
  * The only settings (see main.ts) are the tenant and client id, which must not live in git, the
- * Planner switch and the To Do switch (M9).
+ * Planner switch, the To Do switch (M9) and the GitHub Project switch and URL (M12).
  */
 
 /**
@@ -73,6 +73,23 @@ export const MAX_PLANNER_PAGES = 10;
 export const PLANNER_LABEL = "Planner";
 /** The same for To Do (M9): one filter entry, the list is the project. Read on Planner's clock. */
 export const TODO_LABEL = "To Do";
+/**
+ * GitHub Project (M12): the one GitHub endpoint, read and write alike (Invariant 5). Its cards share
+ * one filter entry, the project title is their project. Read on Planner's clock.
+ */
+export const GITHUB_GRAPHQL_URL = "https://api.github.com/graphql";
+export const GITHUB_LABEL = "GitHub";
+/** GitHub rejects a request without one, with a plain-text 403. */
+export const GITHUB_USER_AGENT = "obsidian-vault-planner";
+/** 100 items a page is GraphQL's maximum; 10 pages, like Planner's limit. */
+export const GITHUB_PAGE_SIZE = 100;
+export const MAX_GITHUB_PAGES = 10;
+/**
+ * The project's fields and Status options, by name: data from the live project, German like
+ * `[aufwand::]`. A renamed field reads as unset — no date, or open.
+ */
+export const GITHUB_FIELDS = { status: "Status", due: "Fällig", week: "Woche" } as const;
+export const GITHUB_STATUS = { inProgress: "In Progress", blocked: "Blocked", done: "Done" } as const;
 /** `requestUrl` has no timeout of its own. */
 export const REQUEST_TIMEOUT_MS = 30_000;
 /** Renew the access token this long before it expires. */
@@ -109,6 +126,8 @@ export const LOCAL_ACCOUNT_KEY = "vault-planner-account";
 /** The same pair for the personal account (M9): its own refresh token, its own account name. */
 export const SECRET_TODO_REFRESH_TOKEN = "vault-planner-todo-refresh-token";
 export const LOCAL_TODO_ACCOUNT_KEY = "vault-planner-todo-account";
+/** The GitHub token (M12), pasted in the settings. Per device, like the refresh tokens. */
+export const SECRET_GITHUB_TOKEN = "vault-planner-github-token";
 /** The calendar view last chosen in the toolbar ("workWeek", "days3", …). */
 export const CALENDAR_VIEW_KEY = "vault-planner-calendar-view";
 

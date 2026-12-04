@@ -50,6 +50,13 @@ export function plannerDay(instant: Date): string {
   return `${p.year}-${p.month}-${p.day}`;
 }
 
+/** Day arithmetic on a date-ONLY value; UTC is safe because "yyyy-mm-dd" has no zone. */
+export function addDays(day: string, days: number): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 /**
  * Parse a Graph dateTime that we KNOW is UTC. Graph sends seven fractional digits and no Z;
  * without the Z, `new Date()` reads it as LOCAL time — two hours off in Berlin, silently.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { blocksByTask, fetchRange, linkKey, parseTaskLink, plannerIdOf, plannerKey, planStatus, statusWindow, todoIdOf } from "./schedule";
+import { mapGithubItems } from "./github";
+import { blocksByTask, fetchRange, githubIdOf, linkKey, parseTaskLink, plannerIdOf, plannerKey, planStatus, statusWindow, todoIdOf } from "./schedule";
 import { mapPlannerTasks } from "./planner";
 import { mapTodoTasks } from "./todo";
 import type { CalendarEvent } from "./types";
@@ -41,6 +42,17 @@ describe("parseTaskLink", () => {
     expect(parseTaskLink("todo:", "Vault")).toBeNull();
     expect(todoIdOf("todo:T1")).toBe("T1");
     expect(todoIdOf("planner:T1")).toBeNull();
+  });
+
+  it("gives a GitHub issue its own vault-independent key by node id (M12)", () => {
+    const [task] = mapGithubItems([{ type: "ISSUE", content: { id: "I_kw1", url: "https://github.com/a/r/issues/1" } }], "me", "P").tasks;
+    expect(linkKey(task)).toBe("github:I_kw1");
+    expect(parseTaskLink("github:I_kw1", "Vault")).toBe("github:I_kw1");
+    expect(parseTaskLink("github:I_kw1", "test-vault")).toBe("github:I_kw1");
+    expect(parseTaskLink("github:", "Vault")).toBeNull();
+    expect(githubIdOf("github:I_kw1")).toBe("I_kw1");
+    expect([githubIdOf("todo:T1"), githubIdOf("planner:T1"), githubIdOf("t-abc123")]).toEqual([null, null, null]);
+    expect([todoIdOf("github:I_kw1"), plannerIdOf("github:I_kw1")]).toEqual([null, null]);
   });
 
   it("carries a Planner task's key through the same link, apart from every block id", () => {

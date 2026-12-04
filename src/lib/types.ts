@@ -124,7 +124,38 @@ export interface TodoTask {
   shared: boolean;
 }
 
-export type AnyTask = VaultTask | PlannerTask | TodoTask;
+/**
+ * An issue of the GitHub Project (M12). The snapshot holds every issue of the project, so a block
+ * knows its state; the list shows only `mine`. The same list fields as the other sources.
+ */
+export interface GithubTask {
+  source: "github";
+  /** The issue's node id: survives a transfer to another repo, and is what closeIssue takes. */
+  id: string;
+  /** The issue's `updatedAt`: the write mark holds until a read shows another. */
+  etag: string;
+  /** The issue on github.com. */
+  url: string;
+  /** The title. */
+  description: string;
+  /** " " open, "/" In Progress, "x" closed or Status Done. */
+  status: string;
+  priority: "none";
+  /** `Fällig`, else the last day of the `Woche` iteration. */
+  due: string | null;
+  scheduled: null;
+  /** Status Blocked. */
+  isWaiting: boolean;
+  customer: string;
+  /** The project's title. */
+  project: string;
+  /** Assigned to the token's user. */
+  mine: boolean;
+  /** How many OTHER people it is assigned to: closing it closes it for them too. */
+  othersAssigned: number;
+}
+
+export type AnyTask = VaultTask | PlannerTask | TodoTask | GithubTask;
 
 export interface PlannerBucket {
   id: string;

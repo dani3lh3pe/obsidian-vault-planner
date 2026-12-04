@@ -1,6 +1,8 @@
 import { URGENT_WITHIN_DAYS } from "../config";
+import { isGithubTask } from "./github";
 import { isPlannerTask } from "./planner";
 import { isTodoTask } from "./todo";
+import { addDays } from "./time";
 import type { AnyTask, Priority } from "./types";
 
 /**
@@ -18,13 +20,6 @@ export const GROUP_TITLE: Record<Group, string> = {
   later: "Later",
   none: "No date",
 };
-
-/** Day arithmetic on a date-ONLY value; UTC is safe because "yyyy-mm-dd" has no zone. */
-function addDays(day: string, days: number): string {
-  const date = new Date(`${day}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
 
 /** The task's own date: 📅, else ⏳. The list may move it earlier, to its next block (taskList). */
 export function listDate(task: Pick<AnyTask, "due" | "scheduled">): string | null {
@@ -58,10 +53,11 @@ const PRIORITY_RANK: Record<Priority, number> = { highest: 0, high: 1, medium: 2
 
 const statusRank = (task: AnyTask): number => (task.status === "/" ? 0 : 1);
 
-/** Where a task lives, for the last tie: file and line, or the Planner or To Do id. */
+/** Where a task lives, for the last tie: file and line, or the Planner, To Do or GitHub id. */
 const origin = (task: AnyTask): { path: string; line: number } => {
   if (isPlannerTask(task)) return { path: `planner:${task.id}`, line: 0 };
   if (isTodoTask(task)) return { path: `todo:${task.id}`, line: 0 };
+  if (isGithubTask(task)) return { path: `github:${task.id}`, line: 0 };
   return task;
 };
 

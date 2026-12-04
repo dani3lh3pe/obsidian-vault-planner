@@ -22,21 +22,36 @@ import {
 import type { Graph } from "./graph";
 import type VaultPlannerPlugin from "./main";
 import type { ChangeReason } from "./main";
-import { getErrorMessage, getPersonalErrorMessage, isAuthExpired } from "./lib/errors";
+import { getErrorMessage, getGithubErrorMessage, getPersonalErrorMessage, isAuthExpired } from "./lib/errors";
+import { isGithubTask, issueWebUrl, type GithubSnapshot } from "./lib/github";
 import { preselect, targetName, taskTargets, type CustomerTargets } from "./lib/newTask";
 import { isPlannerTask, plannerWebUrl, type PlannerSnapshot } from "./lib/planner";
 import { RemoteSource } from "./lib/remoteSource";
 import { isTodoTask, todoWebUrl, type TodoSnapshot } from "./lib/todo";
 import { GROUP_TITLE, isOverdue, listDate, PRIORITY_MARK } from "./lib/priority";
 import { ReadGate } from "./lib/readGate";
-import { blocksByTask, fetchRange, inRange, linkKey, plannerIdOf, plannerKey, planStatus, statusWindow, todoIdOf, todoKey, weekStart } from "./lib/schedule";
-import { cleanTitle, eventBody, eventSubject, plannerEventBody, todoEventBody } from "./lib/subject";
+import {
+  blocksByTask,
+  fetchRange,
+  githubIdOf,
+  githubKey,
+  inRange,
+  linkKey,
+  plannerIdOf,
+  plannerKey,
+  planStatus,
+  statusWindow,
+  todoIdOf,
+  todoKey,
+  weekStart,
+} from "./lib/schedule";
+import { cleanTitle, eventBody, eventSubject, githubEventBody, plannerEventBody, todoEventBody } from "./lib/subject";
 import { newBlockId, newTaskLines } from "./lib/taskLine";
 import { buildList, isOpen, type ListOptions } from "./lib/taskList";
 import { formatDue, formatSlot, formatSlotWithDate, plannerDay, shiftWorkdays } from "./lib/time";
 import type { MapResult } from "./lib/mapGraphEvents";
 import { toFullCalendarEvents, type BlockState, type CalendarSide, type EventProps } from "./lib/toFullCalendarEvents";
-import type { AnyTask, Block, CalendarEvent, PlannerBucket, PlannerTask, PlanStatus, TimeRange, TodoTask, VaultTask } from "./lib/types";
+import type { AnyTask, Block, CalendarEvent, GithubTask, PlannerBucket, PlannerTask, PlanStatus, TimeRange, TodoTask, VaultTask } from "./lib/types";
 import { visibleHours } from "./lib/visibleHours";
 import { toggleDone, writeBlockId, writeNewTask } from "./vault";
 
@@ -74,6 +89,7 @@ interface CardData {
   blockId: string | null;
   plannerId: string | null;
   todoId: string | null;
+  githubId: string | null;
   /** False for a recurring To Do task until M9.0 shows Graph keeps its series (spec no. 30, 37). */
   checkable: boolean;
   /** The Tasks emoji of a set priority, and its name for screen readers. */
@@ -82,7 +98,7 @@ interface CardData {
   /** Customer · project. */
   meta: string;
   bucket: string | null;
-  /** "with 2 other people", Planner only. */
+  /** "with 2 other people", Planner and GitHub. */
   shared: string | null;
   /** "due Tue 22/09" from 📅, "⏳ Wed 08/07" from ⏳ where 📅 is missing. */
   date: string | null;
@@ -252,6 +268,7 @@ export class PlannerView extends ItemView {
    */
   private readonly plannerSource = new RemoteSource<PlannerSnapshot>();
   private readonly todoSource = new RemoteSource<TodoSnapshot>();
+  private readonly githubSource = new RemoteSource<GithubSnapshot>();
   /** Outlook category name -> colour preset. Empty until read, and after a failed read. */
   private categoryColors: ReadonlyMap<string, number> = new Map();
   /** Only the newest category read may land: an older one may be the previous account's. */
@@ -264,6 +281,7 @@ export class PlannerView extends ItemView {
   private bannerEl: HTMLElement | null = null;
   private plannerHintEl: HTMLElement | null = null;
   private todoHintEl: HTMLElement | null = null;
+  private githubHintEl: HTMLElement | null = null;
   private countEl: HTMLElement | null = null;
   private listEl: HTMLElement | null = null;
   private loadingEl: HTMLElement | null = null;
@@ -310,12 +328,13 @@ export class PlannerView extends ItemView {
     this.unsubscribe = this.plugin.onChange((reason) => this.onPluginChange(reason));
     // Registered on the VIEW, not the plugin: closing the tab must stop the poll.
     this.registerInterval(window.setInterval(() => this.poll(), REFRESH_INTERVAL_MS));
-    // Planner and To Do on their own clock: a 429 there must not stall the calendar.
+    // Planner, To Do and GitHub on their own clock: a 429 there must not stall the calendar.
     this.registerInterval(
       window.setInterval(() => {
         if (!this.isVisible()) return;
         void this.refreshPlanner();
         void this.refreshTodo();
+        void this.refreshGithub();
       }, PLANNER_REFRESH_INTERVAL_MS),
     );
     this.registerDomEvent(document, "visibilitychange", () => this.onReturn());
@@ -329,6 +348,7 @@ export class PlannerView extends ItemView {
     this.renderAll();
     void this.refreshPlanner();
     void this.refreshTodo();
+    void this.refreshGithub();
     void this.loadCategoryColors();
   }
 
@@ -357,6 +377,7 @@ export class PlannerView extends ItemView {
     this.bannerEl = left.createDiv({ cls: "vp-banner" });
     this.plannerHintEl = left.createDiv({ cls: "vp-banner" });
     this.todoHintEl = left.createDiv({ cls: "vp-banner" });
+    this.githubHintEl = left.createDiv({ cls: "vp-banner" });
 
     // Controls live OUTSIDE the container that is rebuilt, so typing keeps its focus.
     const controls = left.createDiv({ cls: "vp-controls" });
@@ -398,6 +419,7 @@ export class PlannerView extends ItemView {
           blockId: el.dataset.blockId,
           plannerId: el.dataset.plannerId,
           todoId: el.dataset.todoId,
+          githubId: el.dataset.githubId,
         },
       }),
     });
@@ -478,7 +500,7 @@ export class PlannerView extends ItemView {
     return document.visibilityState === "visible" && this.containerEl.isShown();
   }
 
-  /** Back from Outlook, Planner or To Do: all may have changed. Planner and To Do at most every 30 s. */
+  /** Back from Outlook, Planner, To Do or GitHub: all may have changed. The task sources at most every 30 s. */
   private onReturn(): void {
     this.poll();
     if (!this.isVisible()) return;
@@ -486,6 +508,7 @@ export class PlannerView extends ItemView {
     const due = (readAt: number) => Date.now() - readAt >= PLANNER_REFRESH_INTERVAL_MS / 2;
     if (due(this.plannerSource.readAt)) void this.refreshPlanner();
     if (due(this.todoSource.readAt)) void this.refreshTodo();
+    if (due(this.githubSource.readAt)) void this.refreshGithub();
   }
 
   private poll(): void {
@@ -493,6 +516,14 @@ export class PlannerView extends ItemView {
   }
 
   private onPluginChange(reason: ChangeReason): void {
+    // GitHub's switch, URL or token: only GitHub reads again. The old cards go now — they may be
+    // another project's — and a read still running for the old setting lands nowhere (RemoteSource).
+    if (reason === "github") {
+      this.githubSource.clear();
+      this.renderAll();
+      void this.refreshGithub(true);
+      return;
+    }
     // The Planner switch changes the token's scope too: the calendar reads with the new one.
     if (reason === "auth" || reason === "settings") {
       this.error = null;
@@ -644,6 +675,22 @@ export class PlannerView extends ItemView {
     // Switched on or signed in just now: "werden geladen…" while the first read runs (UX rule 1).
     if (this.todoSource.snapshot === null) this.renderSourceHints();
     if (await this.todoSource.read(() => this.plugin.todoGraph.readTodo(), getPersonalErrorMessage, force)) this.renderAll();
+  }
+
+  /** GitHub is read only with the switch on, a project URL and a token (M12). No Microsoft account needed. */
+  private readsGithub(): boolean {
+    return this.plugin.settings.githubEnabled && this.plugin.github.configured;
+  }
+
+  /** The GitHub Project (M12). Like To Do: a hint, never a banner; nothing read while switched off. */
+  private async refreshGithub(force = false): Promise<void> {
+    if (!this.readsGithub()) {
+      if (this.githubSource.clear()) this.renderAll();
+      else this.renderSourceHints();
+      return;
+    }
+    if (this.githubSource.snapshot === null) this.renderSourceHints();
+    if (await this.githubSource.read(() => this.plugin.github.readProject(), getGithubErrorMessage, force)) this.renderAll();
   }
 
   /**
@@ -846,6 +893,24 @@ export class PlannerView extends ItemView {
       todo = (todo?.action ? todo : null) ?? (privateHint?.action ? privateHint : null) ?? todo ?? privateHint;
     }
     draw(this.todoHintEl, todo);
+
+    const github = this.plugin.github;
+    draw(
+      this.githubHintEl,
+      !settings.githubEnabled
+        ? null
+        : !github.configured
+          ? { text: "GitHub Project: enter the project URL and a token in the Vault Planner settings.", warning: false }
+          : fromSource(
+              this.githubSource,
+              {
+                tasks: "GitHub items",
+                truncated: "GitHub returned more items than the plugin reads – some are missing.",
+                failed: (error) => error,
+              },
+              () => void this.refreshGithub(true),
+            ),
+    );
   }
 
   private cardData(
@@ -857,7 +922,9 @@ export class PlannerView extends ItemView {
   ): CardData {
     const planner = isPlannerTask(task) ? task : null;
     const todo = isTodoTask(task) ? task : null;
-    const vault = isPlannerTask(task) || isTodoTask(task) ? null : task;
+    const github = isGithubTask(task) ? task : null;
+    const vault = isPlannerTask(task) || isTodoTask(task) || isGithubTask(task) ? null : task;
+    const othersAssigned = planner?.othersAssigned ?? github?.othersAssigned ?? null;
     const siblings = vault === null || vault.blockId === null ? undefined : byBlock.get(vault.blockId);
     const conflict =
       siblings !== undefined && siblings.length > 1
@@ -884,13 +951,14 @@ export class PlannerView extends ItemView {
       blockId: vault?.blockId ?? null,
       plannerId: planner?.id ?? null,
       todoId: todo?.id ?? null,
+      githubId: github?.id ?? null,
       // ponytail: the safe default until the M9.0 report (spec no. 37); then per its answer.
       checkable: todo === null || !todo.isRecurring,
       priority: PRIORITY_MARK[task.priority],
       title: cleanTitle(task.description) || task.description,
       meta: task.project === null ? task.customer : `${task.customer} · ${task.project}`,
       bucket: bucket?.name ?? null,
-      shared: planner === null || !planner.othersAssigned ? null : `with ${others(planner.othersAssigned)}`,
+      shared: !othersAssigned ? null : `with ${others(othersAssigned)}`,
       date: date === null ? null : `${task.due === null ? "⏳" : "due"} ${formatDue(date, today)}`,
       overdue: isOverdue(task, today),
       status,
@@ -899,7 +967,8 @@ export class PlannerView extends ItemView {
         (key !== null && this.gate.isPending(key)) ||
         (vault !== null && this.gate.isPending(rawKey(vault))) ||
         (planner !== null && this.plannerSource.isWriting(planner.id)) ||
-        (todo !== null && this.todoSource.isWriting(todo.id)),
+        (todo !== null && this.todoSource.isWriting(todo.id)) ||
+        (github !== null && this.githubSource.isWriting(github.id)),
     };
   }
 
@@ -913,7 +982,13 @@ export class PlannerView extends ItemView {
     week.end.setDate(week.end.getDate() + 7);
     const statusOf = this.statusFn();
     const byBlock = index.blockIndex();
-    const tasks = [...index.tasks, ...(this.plannerSource.snapshot?.tasks ?? []), ...(this.todoSource.snapshot?.tasks ?? [])];
+    const tasks = [
+      ...index.tasks,
+      ...(this.plannerSource.snapshot?.tasks ?? []),
+      ...(this.todoSource.snapshot?.tasks ?? []),
+      // The snapshot holds the whole project, for the blocks; the list is Daniel's issues only.
+      ...(this.githubSource.snapshot?.tasks.filter((task) => task.mine) ?? []),
+    ];
     const model = buildList(tasks, statusOf, this.options, today);
 
     // The chosen customer has no open task left: the filter was reset, so build the list again.
@@ -932,7 +1007,8 @@ export class PlannerView extends ItemView {
     const loading = (source: { snapshot: unknown; error: string | null }) => source.snapshot === null && source.error === null;
     const sourcesLoading =
       (settings.plannerEnabled && auth.configured && auth.signedIn && loading(this.plannerSource)) ||
-      (settings.todoEnabled && todoAuth.configured && todoAuth.signedIn && loading(this.todoSource));
+      (settings.todoEnabled && todoAuth.configured && todoAuth.signedIn && loading(this.todoSource)) ||
+      (this.readsGithub() && loading(this.githubSource));
     const empty = (!index.complete || sourcesLoading) && model.openCount === 0
       ? "Reading tasks…"
       : model.openCount === 0
@@ -1021,12 +1097,14 @@ export class PlannerView extends ItemView {
     // The source colour, the same as the block this card turns into.
     el.toggleClass("is-planner", card.plannerId !== null);
     el.toggleClass("is-todo", card.todoId !== null);
+    el.toggleClass("is-github", card.githubId !== null);
     el.toggleClass("is-pending", card.pending);
     el.toggleClass("is-conflict", card.conflict !== null);
     if (!card.pending && card.conflict === null) {
       el.dataset.drag = "";
       if (card.plannerId !== null) el.dataset.plannerId = card.plannerId;
       else if (card.todoId !== null) el.dataset.todoId = card.todoId;
+      else if (card.githubId !== null) el.dataset.githubId = card.githubId;
       else {
         el.dataset.path = card.path;
         el.dataset.raw = card.raw;
@@ -1044,6 +1122,7 @@ export class PlannerView extends ItemView {
       check.addEventListener("change", () => {
         if (isPlannerTask(task)) this.completePlanner(task.id, check);
         else if (isTodoTask(task)) this.completeTodo(task.id, check);
+        else if (isGithubTask(task)) this.completeGithub(task.id, check);
         else void this.complete(task, check);
       });
     } else {
@@ -1052,7 +1131,7 @@ export class PlannerView extends ItemView {
       setIcon(el.createSpan({ cls: "vp-check-spacer", attr: { title: label, "aria-label": label, role: "img" } }), "repeat");
     }
 
-    const opens = isPlannerTask(task) ? "Open in Planner" : isTodoTask(task) ? "Open in To Do" : "Open";
+    const opens = isPlannerTask(task) ? "Open in Planner" : isTodoTask(task) ? "Open in To Do" : isGithubTask(task) ? "Open in GitHub" : "Open";
     const body = el.createDiv({ cls: "vp-card-body", attr: { role: "button", tabindex: "0", title: opens } });
     const title = body.createDiv({ cls: "vp-title" });
     if (card.priority !== null) {
@@ -1137,6 +1216,16 @@ export class PlannerView extends ItemView {
         // but only after a complete read; a cut or unreadable one says nothing.
         return snapshot === null || snapshot.truncated || snapshot.droppedCount > 0 ? "pending" : "done";
       }
+      const githubId = githubIdOf(blockId);
+      if (githubId !== null) {
+        const snapshot = this.githubSource.snapshot;
+        // Switched off or not read yet: say nothing rather than "Task not found".
+        if (snapshot === null) return "pending";
+        const task = this.githubSource.task(githubId);
+        // The whole project is read: absent means removed — unless the read was cut or had unreadable items.
+        if (task === undefined) return snapshot.truncated || snapshot.droppedCount > 0 ? "pending" : "missing";
+        return isOpen(task) ? "open" : "done";
+      }
       const tasks = byBlock.get(blockId);
       if (tasks === undefined) return complete ? "missing" : "pending";
       if (tasks.length > 1) return "conflict";
@@ -1200,6 +1289,7 @@ export class PlannerView extends ItemView {
     const { start, end } = arg.event;
     const when = start !== null && end !== null && !arg.event.allDay ? formatSlot(start, end) : "all day";
     const todoId = typeof props.blockId === "string" ? todoIdOf(props.blockId) : null;
+    const githubId = typeof props.blockId === "string" ? githubIdOf(props.blockId) : null;
     const hint =
       props.state === "missing"
         ? "\nTask not found"
@@ -1207,7 +1297,9 @@ export class PlannerView extends ItemView {
           ? "\nDuplicate block id"
           : todoId !== null && props.state === "done"
             ? "\nTask completed or no longer in To Do"
-            : "";
+            : githubId !== null && props.state === "done"
+              ? "\nTask completed or no longer in GitHub"
+              : "";
     const side = props.calendar === "private" ? "\nPrivate calendar" : "";
     arg.el.setAttribute("title", `${arg.event.title}\n${when}${side}${hint}`);
 
@@ -1220,6 +1312,7 @@ export class PlannerView extends ItemView {
       event.stopPropagation();
       const menu = new Menu();
       const plannerId = plannerIdOf(blockId);
+      const githubIssue = githubId === null ? undefined : this.githubSource.task(githubId);
       const tasks = this.plugin.index.blockIndex().get(blockId);
       if (plannerId !== null) {
         menu.addItem((item) => item.setTitle("Open in Planner").setIcon("external-link").onClick(() => this.openPlanner(plannerId)));
@@ -1227,6 +1320,9 @@ export class PlannerView extends ItemView {
       } else if (todoId !== null) {
         // A click opens the browser (Invariant 6).
         menu.addItem((item) => item.setTitle("Open in To Do").setIcon("external-link").onClick(() => this.openTodo(todoId)));
+        menu.addSeparator();
+      } else if (githubIssue !== undefined) {
+        menu.addItem((item) => item.setTitle("Open in GitHub").setIcon("external-link").onClick(() => this.openGithub(githubIssue)));
         menu.addSeparator();
       } else if (tasks !== undefined && tasks.length === 1) {
         const task = tasks[0];
@@ -1256,7 +1352,14 @@ export class PlannerView extends ItemView {
     // Read the drop BEFORE reverting it, then drop FullCalendar's provisional event: the grid is
     // drawn from Graph alone, so nothing shows twice and nothing shows that Outlook does not have.
     const { start, end } = arg.event;
-    const props = arg.event.extendedProps as { path?: unknown; raw?: unknown; blockId?: unknown; plannerId?: unknown; todoId?: unknown };
+    const props = arg.event.extendedProps as {
+      path?: unknown;
+      raw?: unknown;
+      blockId?: unknown;
+      plannerId?: unknown;
+      todoId?: unknown;
+      githubId?: unknown;
+    };
     arg.revert();
     if (start === null || end === null || arg.event.allDay) return;
 
@@ -1277,6 +1380,10 @@ export class PlannerView extends ItemView {
     }
     if (typeof props.plannerId === "string" && props.plannerId !== "") {
       void this.bookPlanner(props.plannerId, start, end);
+      return;
+    }
+    if (typeof props.githubId === "string" && props.githubId !== "") {
+      void this.bookGithub(props.githubId, start, end);
       return;
     }
     if (typeof props.path !== "string" || typeof props.raw !== "string") return;
@@ -1406,7 +1513,14 @@ export class PlannerView extends ItemView {
   private openCard(task: AnyTask): void {
     if (isPlannerTask(task)) this.openPlanner(task.id);
     else if (isTodoTask(task)) this.openTodo(task.id);
+    else if (isGithubTask(task)) this.openGithub(task);
     else void this.openTask(task);
+  }
+
+  /** A click, never a timer, opens the browser (Invariant 6) — and only at github.com. */
+  private openGithub(task: GithubTask): void {
+    const url = issueWebUrl(task.url);
+    if (url !== null) window.open(url);
   }
 
   /** A click, never a timer, opens the browser (Invariant 6). */
@@ -1443,6 +1557,27 @@ export class PlannerView extends ItemView {
       new Notice(`Event created in the private calendar: ${formatSlot(start, end)}.`);
     } catch (error) {
       new Notice(getPersonalErrorMessage(error));
+    } finally {
+      this.gate.releaseAfterNextRead(key);
+      void this.refresh(true);
+    }
+  }
+
+  /** Like bookPlanner (M12): the work calendar, the GitHub link, nothing written to the vault or to GitHub. */
+  private async bookGithub(issueId: string, start: Date, end: Date): Promise<void> {
+    const task = this.githubSource.task(issueId);
+    if (task === undefined || !isOpen(task)) {
+      new Notice("The GitHub issue is no longer open – please check the list.");
+      return;
+    }
+    const key = githubKey(task.id);
+    this.gate.hold(key);
+    this.renderList();
+    try {
+      await this.plugin.graph.createBlock({ subject: eventSubject(task.description), body: githubEventBody(task), start, end, link: key });
+      new Notice(`Event created: ${formatSlot(start, end)}.`);
+    } catch (error) {
+      new Notice(getErrorMessage(error));
     } finally {
       this.gate.releaseAfterNextRead(key);
       void this.refresh(true);
@@ -1604,6 +1739,41 @@ export class PlannerView extends ItemView {
         title: "Complete task?",
         message: `“${task.description}” is in a shared list. Completing it completes the task in To Do for everyone.`,
         confirm: "Complete",
+        warning: false,
+      },
+      run,
+    ).open();
+  }
+
+  /**
+   * The one GitHub write (M12, Invariant 9): close the issue, on a click. Assigned to others too:
+   * ask first, it closes for them as well. The mark holds until a read shows it no longer OPEN.
+   */
+  private completeGithub(issueId: string, box: HTMLInputElement): void {
+    const task = this.githubSource.task(issueId);
+    // The card is rebuilt as "Saving…" and then disappears; the tick itself is not the state.
+    box.checked = false;
+    if (task === undefined || !isOpen(task) || this.githubSource.isWriting(issueId)) {
+      new Notice("The GitHub issue is no longer open – please check the list.");
+      return;
+    }
+    const run = (): void =>
+      void this.writeRemote(
+        { source: this.githubSource, describe: getGithubErrorMessage, reread: () => this.refreshGithub(true) },
+        task,
+        () => this.plugin.github.closeIssue(task.id),
+        `“${task.description}” closed on GitHub.`,
+      );
+    if (task.othersAssigned === 0) {
+      run();
+      return;
+    }
+    new ConfirmModal(
+      this.app,
+      {
+        title: "Close issue?",
+        message: `“${task.description}” is also assigned to ${others(task.othersAssigned)}. Completing it closes the issue on GitHub for everyone.`,
+        confirm: "Close issue",
         warning: false,
       },
       run,

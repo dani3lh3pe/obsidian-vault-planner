@@ -11,8 +11,10 @@ import {
   TODO_SCOPES,
   VIEW_TYPE,
 } from "./config";
+import { GithubClient } from "./github";
 import { Graph } from "./graph";
 import { getErrorMessage, getPersonalErrorMessage } from "./lib/errors";
+import { parseProjectUrl } from "./lib/github";
 import type { CustomerFolders } from "./lib/types";
 import { ProbeModal } from "./probe";
 import { TaskIndex } from "./vault";
@@ -28,9 +30,12 @@ interface Settings extends CustomerFolders {
   plannerEnabled: boolean;
   /** To Do and the private calendar together. Off reads nothing, and signs nobody out. */
   todoEnabled: boolean;
+  /** The GitHub Project (M12). Its token lives in secretStorage, never here. */
+  githubEnabled: boolean;
+  githubProjectUrl: string;
 }
 
-export type ChangeReason = "index" | "auth" | "settings" | "todo";
+export type ChangeReason = "index" | "auth" | "settings" | "todo" | "github";
 
 export default class VaultPlannerPlugin extends Plugin {
   settings: Settings = {
@@ -38,6 +43,8 @@ export default class VaultPlannerPlugin extends Plugin {
     clientId: "",
     plannerEnabled: false,
     todoEnabled: false,
+    githubEnabled: false,
+    githubProjectUrl: "",
     customerFolder: null,
     ownFolder: null,
   };
@@ -46,6 +53,7 @@ export default class VaultPlannerPlugin extends Plugin {
   /** The personal Microsoft account (M9): its own sign-in, its own token, its own Graph client. */
   todoAuth!: Auth;
   todoGraph!: Graph;
+  github!: GithubClient;
   index!: TaskIndex;
   private readonly listeners = new Set<(reason: ChangeReason) => void>();
 
@@ -76,6 +84,7 @@ export default class VaultPlannerPlugin extends Plugin {
       () => this.emit("todo"),
     );
     this.todoGraph = new Graph(this.todoAuth);
+    this.github = new GithubClient(this.app, () => this.settings.githubProjectUrl);
     this.index = new TaskIndex(this.app, () => this.settings, () => this.emit("index"));
     this.index.start(this);
 
@@ -140,6 +149,8 @@ export default class VaultPlannerPlugin extends Plugin {
       clientId: typeof record.clientId === "string" ? record.clientId : "",
       plannerEnabled: record.plannerEnabled === true,
       todoEnabled: record.todoEnabled === true,
+      githubEnabled: record.githubEnabled === true,
+      githubProjectUrl: typeof record.githubProjectUrl === "string" ? record.githubProjectUrl : "",
       // "" is "(none)" too: the dropdown's own value for it, so it must not come back as a folder.
       customerFolder: typeof record.customerFolder === "string" && record.customerFolder !== "" ? record.customerFolder : null,
       ownFolder: typeof record.ownFolder === "string" && record.ownFolder !== "" ? record.ownFolder : null,
@@ -233,6 +244,8 @@ class VaultPlannerSettingTab extends PluginSettingTab {
 
     this.addAccountRow(containerEl, "Personal Microsoft account", plugin.todoAuth);
 
+    this.addGithubRows(containerEl);
+
     new Setting(containerEl).setName("Customers").setHeading();
     const folders = this.app.vault
       .getAllFolders(false)
@@ -243,9 +256,72 @@ class VaultPlannerSettingTab extends PluginSettingTab {
   }
 
   hide(): void {
+    // Closed with Escape, a focused field never fires "change": leave it, so a pasted token is kept.
+    const focused = this.containerEl.ownerDocument.activeElement;
+    if (focused instanceof HTMLInputElement && this.containerEl.contains(focused)) focused.blur();
     this.stopListening?.();
     this.stopListening = null;
     super.hide();
+  }
+
+  /**
+   * GitHub Project (M12): the switch, the URL, the token. URL and token are taken on commit (blur or
+   * Enter), not on each key: a half-typed token would read and fail on every keystroke.
+   */
+  private addGithubRows(containerEl: HTMLElement): void {
+    const { plugin } = this;
+    new Setting(containerEl).setName("GitHub Project").setHeading();
+    new Setting(containerEl)
+      .setName("GitHub Project")
+      .setDesc(
+        "Shows the open issues of a GitHub organisation project assigned to you; ticking one off closes it. " +
+          "Needs the project URL and a personal access token (README, Setup step 7).",
+      )
+      .addToggle((toggle) =>
+        toggle.setValue(plugin.settings.githubEnabled).onChange(async (value) => {
+          plugin.settings.githubEnabled = value;
+          await plugin.saveSettings();
+          plugin.emit("github");
+        }),
+      );
+
+    const urlDesc = (value: string): string =>
+      value.trim() === "" || parseProjectUrl(value) !== null
+        ? "The project's address, e.g. https://github.com/orgs/<org>/projects/<number> – a view in it is ignored."
+        : "Not a GitHub organisation project URL (https://github.com/orgs/<org>/projects/<number>).";
+    const url = new Setting(containerEl).setName("Project URL").setDesc(urlDesc(plugin.settings.githubProjectUrl));
+    url.addText((text) => {
+      text.setPlaceholder("https://github.com/orgs/<org>/projects/<number>").setValue(plugin.settings.githubProjectUrl);
+      text.inputEl.addEventListener("change", () => {
+        const value = text.getValue().trim();
+        url.setDesc(urlDesc(value));
+        if (value === plugin.settings.githubProjectUrl) return;
+        plugin.settings.githubProjectUrl = value;
+        void plugin.saveSettings().then(() => plugin.emit("github"));
+      });
+    });
+
+    const tokenDesc = (): string => (plugin.github.token === null ? "Not set." : "Stored on this device.");
+    const token = new Setting(containerEl).setName("Personal access token").setDesc(tokenDesc());
+    token.addText((text) => {
+      // Always empty: a pre-filled field would take a pasted token as an addition to the old one.
+      text.inputEl.type = "password";
+      text.setPlaceholder("github_pat_…");
+      text.inputEl.addEventListener("change", () => {
+        if (text.getValue().trim() === "") return;
+        plugin.github.token = text.getValue();
+        text.setValue("");
+        token.setDesc(tokenDesc());
+        plugin.emit("github");
+      });
+    });
+    token.addButton((button) =>
+      button.setButtonText("Remove").onClick(() => {
+        plugin.github.token = "";
+        token.setDesc(tokenDesc());
+        plugin.emit("github");
+      }),
+    );
   }
 
   /** A folder that no longer exists stays chosen, marked: a rename is not followed (M11). */

@@ -46,6 +46,20 @@ export class TimeoutError extends Error {
   }
 }
 
+/** What went wrong at GitHub (M12), read from the status, the headers and the GraphQL `errors`. */
+export type GithubFailure = "auth" | "forbidden" | "notFound" | "rateLimit" | "unavailable" | "other";
+
+/** A GitHub answer that failed — at HTTP 200 too: GraphQL reports most failures in its body. */
+export class GithubApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly kind: GithubFailure,
+  ) {
+    super(`GitHub API error ${status}: ${kind}`);
+    this.name = "GithubApiError";
+  }
+}
+
 /** The task line moved or changed between the list and the write. Nothing was written. */
 export class LineChangedError extends Error {
   constructor() {
@@ -212,4 +226,21 @@ export function getErrorMessage(error: unknown): string {
   }
   if (error instanceof Error) return error.message;
   return "Unexpected error.";
+}
+
+const GITHUB_TEXT: Record<GithubFailure, string> = {
+  auth: "GitHub token invalid or expired – paste a new one in the Vault Planner settings.",
+  forbidden: "The GitHub token lacks access to the project or its issues – check its permissions (README, Setup step 7).",
+  notFound: "GitHub project not found, or the token cannot see it – check the project URL in the Vault Planner settings.",
+  rateLimit: "GitHub's rate limit is reached – the next read tries again in a minute.",
+  unavailable: "GitHub is unreachable right now. Try again later.",
+  other: "Unexpected error accessing GitHub.",
+};
+
+/** GitHub's own texts (M12): never "Microsoft", never the raw answer. */
+export function getGithubErrorMessage(error: unknown): string {
+  if (error instanceof GithubApiError) return GITHUB_TEXT[error.kind];
+  if (error instanceof TimeoutError) return "GitHub did not answer within 30 seconds. Try again.";
+  if (error instanceof Error && error.message.startsWith("net::")) return "No connection to GitHub. Check the network and try again.";
+  return GITHUB_TEXT.other;
 }

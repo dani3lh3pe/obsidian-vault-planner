@@ -1,5 +1,5 @@
 import type { EventInput } from "@fullcalendar/core";
-import { parseTaskLink, plannerIdOf, todoIdOf } from "./schedule";
+import { githubIdOf, parseTaskLink, plannerIdOf, todoIdOf } from "./schedule";
 import type { CalendarEvent } from "./types";
 
 /** Entries where the user is available must not visually block a free slot. */
@@ -39,6 +39,7 @@ function classesOf(
   if (blockId !== null) {
     const block = ["vp-block", `vp-block-${state}`];
     if (plannerIdOf(blockId) !== null) return [...block, "vp-source-planner"];
+    if (githubIdOf(blockId) !== null) return [...block, "vp-source-github"];
     return todoIdOf(blockId) !== null ? [...block, "vp-source-todo"] : block;
   }
   // The private calendar: one colour of its own, never the work account's categories (spec no. 45).
