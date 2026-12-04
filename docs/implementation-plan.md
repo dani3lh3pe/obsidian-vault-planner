@@ -1350,10 +1350,15 @@ settings instead of a button (Obsidian has no public API to open a settings tab)
 - Iteration `duration` is in days, `startDate` and date values are plain `yyyy-mm-dd`.
 - The plugin's own query and mapping, run read-only against the live project with `gh` (a `tsx`
   script importing `src/lib/github.ts`): 58 items, none unreadable, 14 listed, `updatedAt` as etag.
-- Not verified: the FORBIDDEN / INSUFFICIENT_SCOPES and RATE_LIMITED bodies, how an item the token
-  cannot read arrives (REDACTED or an item-level error — both handled), `closeIssue` on an already
-  closed issue, whether `requestUrl` sends our `User-Agent`, a fine-grained PAT reading an org
-  project through GraphQL — M12.0.
+- Verified live on Windows (Daniel, 2026-12-04): a fine-grained PAT reads the org project through
+  GraphQL from `requestUrl`. With Projects *Read* but no Issues permission the read succeeds, yet
+  the issues are simply missing: no error, no REDACTED item, so no hint and no card (derived from
+  the empty hint: a REDACTED or content-less item would have been counted). With Issues *Read and
+  write* the cards appear. Since then a read with no issue at all shows "The GitHub project shows
+  no issues – does the token have the Issues permission?" (a project that is really empty too).
+- Not verified: the FORBIDDEN / INSUFFICIENT_SCOPES and RATE_LIMITED bodies, whether a repository
+  the PAT does not cover leaves its issues out the same way, `closeIssue` on an already closed
+  issue — M12.0.
 
 **Verification M12** (manual, Windows):
 

@@ -238,7 +238,9 @@ again instead of overwriting the change.
 | All other events blue although they have categories in Outlook | The category list was not readable (`MailboxSettings.Read` missing or not consented), or the category is new | Add the permission, sign out, sign in again; a new category shows once the view is reopened |
 | "GitHub Project: enter the project URL and a token …" | The switch is on, but no token is stored, or the URL is missing or does not point to an organisation project | Setup step 7 |
 | "GitHub token invalid or expired" | The token was revoked, has expired or was mistyped | Create a new one and paste it in the settings |
-| "The GitHub token lacks access …" | The token lacks Issues or Projects permission, or does not cover a repository whose issues are in the project | Setup step 7, item 1 |
+| "The GitHub project shows no issues …" | The token lacks the Issues permission (or, likely, does not cover the issues' repository): GitHub then leaves the issues out without an error. A project that really has no issue shows it too | Setup step 7, item 1 |
+| No hint, but some of your GitHub issues are missing | Probably the token does not cover the repository of those issues, while it covers others | Setup step 7, item 1 |
+| "The GitHub token lacks access …" | The token lacks the Projects permission | Setup step 7, item 1 |
 | "GitHub project not found, or the token cannot see it" | Wrong URL, or the organisation does not let fine-grained tokens see its projects | Check the URL; else use a classic token (Setup step 7) |
 | "GitHub's rate limit is reached" | Too many GitHub requests from your account within the hour | Nothing; the next read tries again |
 | "Duplicate block id" on a card | A line with `^t-…` was copied | Remove the block id from the copy |

@@ -903,7 +903,7 @@ export class PlannerView extends ItemView {
         ? null
         : !github.configured
           ? { text: "GitHub Project: enter the project URL and a token in the Vault Planner settings.", warning: false }
-          : fromSource(
+          : (fromSource(
               this.githubSource,
               {
                 tasks: "GitHub items",
@@ -911,7 +911,11 @@ export class PlannerView extends ItemView {
                 failed: (error) => error,
               },
               () => void this.refreshGithub(true),
-            ),
+            ) ??
+            // Without the Issues permission GitHub leaves the issues out without an error (verified live).
+            (this.githubSource.snapshot?.tasks.length === 0
+              ? { text: "The GitHub project shows no issues – does the token have the Issues permission? (README, Setup step 7)", warning: true }
+              : null)),
     );
   }
 
