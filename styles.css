@@ -488,5 +488,7 @@ body {
 
 .vault-planner-view .fc .fc-timegrid-event-short .vp-event-title {
   flex: 1 1 6em;
+  /* Without it a long title's minimum width is the whole title, and it wraps below the time. */
+  min-width: 0;
   white-space: nowrap;
 }
