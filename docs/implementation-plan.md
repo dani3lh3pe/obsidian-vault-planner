@@ -1400,6 +1400,20 @@ other line (M10.0), and so do its open questions, each also written as a `- [ ]`
   unattended run, shows no result, and the CLI docs announce `--bare` (no `CLAUDE.md`, no skills) as
   the future default for `-p` — the run would silently lose the vault's rules.
 
+**Deliberate (with Daniel, 2026-11-15): booking time in Clockodo is not a planner feature.** Daniel
+asked for a popup that turns the day's blocks into Clockodo entries (Claude writes the texts, he
+confirms, per-customer default hours such as 8 h a day). It becomes a junis skill in
+`claude-skills` that reads the calendar through the Microsoft 365 connector and writes through the
+Clockodo connector, with no line of planner code. A block already names its source in the body
+(`Customer: …` / `Planner: …`, `src/lib/subject.ts`), and meeting attendees name the customer of
+a meeting, so the skill needs neither the vault nor the plugin.
+
+- **Rejected: a popup in the plugin.** It would add two hosts and two secrets (Invariants 5 and 6),
+  a fourth write target outside Microsoft, and send calendar and task text to Anthropic — for an
+  end-of-day flow outside the morning goal.
+- The daily-planner deferred the same idea (its `briefing.md`, 2026-09-20) because a planned block
+  is rarely the booked time; the skill's confirmation step is the answer to that, not a timer.
+
 ## Open, not blocking
 
 - `urgentDays` is 7 (web app) instead of 3 (draft). Check after the first week.
