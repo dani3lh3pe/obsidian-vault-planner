@@ -1315,7 +1315,8 @@ issue" (Done → closed) are on, the org plan has no SAML SSO.
   someone else since → still open.
 - Subject: the issue title. Body: "Focus block from Obsidian", "GitHub: `<project title>`", the issue
   URL. The card: title, project title as the project, the number of other assignees.
-- Colour violet, `oklch(0.52 0.12 300)`, the lightness of Planner and To Do.
+- Colour graphite, `oklch(0.45 0.03 260)` (corrected 2026-12-04: the violet first decided collided
+  with Obsidian's default violet accent, the colour of vault cards and blocks).
 - Settings section "GitHub Project": the switch, the URL, a password field for the token that shows
   only "stored" / "not set" (emptied deletes the secret). Switch on without URL or token → a hint
   naming the settings. A changed URL or token drops the old cards and reads at once. No test button.
@@ -1358,11 +1359,11 @@ settings instead of a button (Obsidian has no public API to open a settings tab)
 
 | Action | What it proves |
 | --- | --- |
-| M12.0: paste the fine-grained PAT and the project URL (with `/views/2`), switch on | "Loading GitHub items…", then violet cards for the open issues assigned to you and nothing else: the org lets the PAT read the project |
+| M12.0: paste the fine-grained PAT and the project URL (with `/views/2`), switch on | "Loading GitHub items…", then graphite cards for the open issues assigned to you and nothing else: the org lets the PAT read the project |
 | Switch on with no token | "GitHub Project: enter the project URL and a token …", no cards, the calendar unaffected |
 | An issue with only `Woche` set | "due" the Sunday of that week |
 | An issue with Status Blocked | It is under "Waiting for" |
-| Drag a GitHub card into a gap | A violet block in the work calendar, body "GitHub: …" and the issue URL; the card shows as planned |
+| Drag a GitHub card into a gap | A graphite block in the work calendar, body "GitHub: …" and the issue URL; the card shows as planned |
 | Tick off an issue only you have | Closed on GitHub, Status Done; the card disappears after "Saving…", its block turns pale with a check, tooltip "Task completed or no longer in GitHub" |
 | Tick off an issue with another assignee | First the dialog "Close issue?" naming the issue |
 | Click a card | The issue opens in the browser |
@@ -1373,7 +1374,7 @@ settings instead of a button (Obsidian has no public API to open a settings tab)
 | Right-click a GitHub block | "Open in GitHub" opens the issue |
 | Paste a token and close the settings with Escape | "Stored on this device." when reopened |
 | Switch off | GitHub cards and hints disappear, GitHub blocks show no state |
-| Light and dark theme, and the drag preview | Violet is readable with white text |
+| Light and dark theme, and the drag preview | Graphite is readable with white text and stands apart from vault cards |
 
 ## M5 — Go-live in the real vault
 

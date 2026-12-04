@@ -3,7 +3,7 @@
 An Obsidian plugin for planning your day: your open tasks on the left, your Outlook week on the
 right. Drag a task into a free slot, and a focus block appears in Outlook.
 
-![Tasks from Obsidian, Microsoft Planner and Microsoft To Do in one list, dragged into the Outlook calendar as focus blocks](docs/overview.svg)
+![Tasks from Obsidian, Microsoft Planner, Microsoft To Do and a GitHub Project in one list, dragged into the Outlook calendar as focus blocks](docs/overview.svg)
 
 **Four task sources in one list:**
 
@@ -12,7 +12,7 @@ right. Drag a task into a free slot, and a focus block appears in Outlook.
   them or move them to another bucket without leaving Obsidian.
 - <img src="docs/icons/microsoft-to-do.svg" width="16" height="16" alt=""> **Microsoft To Do** — your personal tasks (personal Microsoft account). Their blocks go into your
   private Outlook calendar, which the grid shows next to the work calendar.
-- **GitHub Project** — the open issues of one GitHub organisation project assigned to you, dated by
+- <img src="docs/icons/github.svg" width="16" height="16" alt=""> **GitHub Project** — the open issues of one GitHub organisation project assigned to you, dated by
   its `Fällig` field or its `Woche` iteration. Tick one off to close it.
 
 Planner, To Do and GitHub are optional, each behind its own switch.
@@ -120,7 +120,10 @@ offer no customer. A change relabels the open planner at once. A folder that was
    If the organisation does not let fine-grained tokens see its projects, use a classic token with
    the scopes `repo` and `read:project` instead.
 2. In the plugin, switch on "GitHub Project", paste the project's address from the browser (a view
-   like `…/projects/9/views/2` is fine) and the token. Both are taken when you leave the field.
+   like `…/projects/9/views/2` is fine) and the token. Each is saved when you leave its field.
+3. The project needs these fields, named exactly so (`src/config.ts`): a date field `Fällig`, an
+   iteration field `Woche` and a single-select `Status` with the options "In Progress", "Blocked"
+   and "Done". A field it lacks reads as unset: no date, or open.
 
 The token is stored on this device only (Obsidian's secret storage), never in `data.json`; paste it
 once on every computer. Only organisation projects are supported, one at a time.
@@ -144,7 +147,7 @@ once on every computer. Only organisation projects are supported, one at a time.
   Search, the customer filter and "unplanned only" sit above the list. A click opens the task in a
   new tab.
 - **Colours:** card and block of a vault task have the accent colour; for Planner tasks they are
-  green. Your own blocks are filled. Other events are lightly tinted in the colour of their first
+  green, for To Do turquoise, for GitHub graphite. Your own blocks are filled. Other events are lightly tinted in the colour of their first
   Outlook category, blue without a category, and hatched when they are "tentative".
 - **View:** the buttons above the calendar on the right switch between 1, 2, 3 or 4 work days, the
   work week and the full week with the weekend. In the day views the arrows page by as many work
@@ -157,7 +160,8 @@ once on every computer. Only organisation projects are supported, one at a time.
 - **Plan:** drag a card into the calendar. A block is one hour long; dragging its edge changes the
   length. The card shows "Saving…" until the event appears in the calendar.
 - **Move or resize:** drag the block in the calendar, or drag its edge.
-- **Delete a block:** right-click the block → "Delete block…".
+- **Delete a block:** right-click the block → "Delete block…". For a Planner, To Do or GitHub
+  block the same menu also opens the task in Planner, To Do or on GitHub.
 - **Complete:** the checkbox on the card (through the Tasks plugin). The blocks stay in Outlook;
   booked time is history.
 - **Past:** a task whose blocks are all over shows "past: …", counts as unplanned again and stands
@@ -174,10 +178,10 @@ once on every computer. Only organisation projects are supported, one at a time.
   now; tick them off in To Do.
 - **Private calendar:** with "To Do (personal)" the grid also shows the events of your private
   calendar, grey with a lock. A dragged To Do card always lands in the **private** calendar,
-  wherever in the grid you drop it; vault and Planner tasks always in the work calendar. You move,
+  wherever in the grid you drop it; vault, Planner and GitHub tasks always in the work calendar. You move,
   resize and delete private blocks like the others. Once the task is ticked off, its block turns
   pale with a check mark.
-- **GitHub issues** (switch "GitHub Project") are listed in violet under the customer "GitHub",
+- **GitHub issues** (switch "GitHub Project") are listed in graphite under the customer "GitHub",
   with the project's title as the project. Only open issues assigned to you; "In Progress" counts as
   in progress, "Blocked" is listed under "Waiting for", "Done" and closed issues are left out. The
   date is `Fällig`, otherwise the last day of the `Woche` iteration. A click opens the issue, the
@@ -195,8 +199,8 @@ Exactly three things, and only when you trigger them:
 3. **New task:** the form inserts `- [ ] <name> ➕ <today> ^t-xxxxxx`, plus one indented bullet per
    info line, into the note you chose — never into a new file.
 
-Nothing else: no `⏳`, no date, no event id, no writing in the background. Booking a Planner task
-writes nothing to the vault.
+Nothing else: no `⏳`, no date, no event id, no writing in the background. Booking a Planner, To Do
+or GitHub task writes nothing to the vault.
 
 ## What the plugin writes to To Do
 
@@ -232,10 +236,10 @@ again instead of overwriting the change.
 | "No access to Planner" | `Tasks.ReadWrite` is missing from the app registration or not consented | Add the permission, sign out, sign in again |
 | "… changed in Planner in the meantime" | The task was changed in Planner since the plugin read it | Try again after the reload |
 | All other events blue although they have categories in Outlook | The category list was not readable (`MailboxSettings.Read` missing or not consented), or the category is new | Add the permission, sign out, sign in again; a new category shows once the view is reopened |
-| "GitHub Project: enter the project URL and a token …" | The switch is on, but the URL is missing or not an organisation project's, or no token is stored | Setup step 7 |
+| "GitHub Project: enter the project URL and a token …" | The switch is on, but no token is stored, or the URL is missing or does not point to an organisation project | Setup step 7 |
 | "GitHub token invalid or expired" | The token was revoked, has expired or was mistyped | Create a new one and paste it in the settings |
-| "The GitHub token lacks access …" | The token lacks Issues or Projects permission, or does not cover the repository | Setup step 7, item 1 |
-| "GitHub project not found, or the token cannot see it" | Wrong URL, or a fine-grained token the organisation does not let see its projects | Check the URL; else use a classic token (Setup step 7) |
+| "The GitHub token lacks access …" | The token lacks Issues or Projects permission, or does not cover a repository whose issues are in the project | Setup step 7, item 1 |
+| "GitHub project not found, or the token cannot see it" | Wrong URL, or the organisation does not let fine-grained tokens see its projects | Check the URL; else use a classic token (Setup step 7) |
 | "GitHub's rate limit is reached" | Too many GitHub requests from your account within the hour | Nothing; the next read tries again |
 | "Duplicate block id" on a card | A line with `^t-…` was copied | Remove the block id from the copy |
 | Dashed block with "Task not found" | The task line with this block id no longer exists | Delete the block with a right-click, or restore the id |

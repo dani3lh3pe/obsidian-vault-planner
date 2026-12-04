@@ -7,8 +7,9 @@ body {
   /* To Do (M9): turquoise at the same lightness, so white text reads on its blocks too. Blue is the
      meetings' colour. */
   --vp-todo: oklch(0.52 0.09 205);
-  /* GitHub (M12): violet at the same lightness. */
-  --vp-github: oklch(0.52 0.12 300);
+  /* GitHub (M12): graphite, darker so white text reads. Not violet: that is Obsidian's default
+     accent, the colour of vault cards. */
+  --vp-github: oklch(0.45 0.03 260);
 }
 
 .vault-planner-view {
@@ -475,4 +476,17 @@ body {
 .vault-planner-view .fc .vp-event-title {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Too short for two lines: title beside the time, below it only when fewer than 6em are left. */
+.vault-planner-view .fc .fc-timegrid-event-short .vp-event-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--size-4-2);
+}
+
+.vault-planner-view .fc .fc-timegrid-event-short .vp-event-title {
+  flex: 1 1 6em;
+  white-space: nowrap;
 }

@@ -456,6 +456,8 @@ export class PlannerView extends ItemView {
       nowIndicator: true,
       expandRows: true,
       height: "100%",
+      // Below this height (px) time and title share one row (styles.css): two lines need ~44 px.
+      eventShortHeight: 44,
       businessHours: BUSINESS_HOURS,
       // Own arrows: FullCalendar's would page a dayCount view by one day.
       customButtons: {
