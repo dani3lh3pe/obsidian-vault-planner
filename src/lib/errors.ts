@@ -61,7 +61,17 @@ export class GithubApiError extends Error {
 }
 
 /** What went wrong at the OpenTodo server (M13): "setup" is a missing URL or token, never sent. */
-export type OpentodoFailure = "setup" | "auth" | "scope" | "writesOff" | "notFound" | "rateLimit" | "unavailable" | "other";
+export type OpentodoFailure =
+  | "setup"
+  | "auth"
+  | "scope"
+  | "restricted"
+  | "writesOff"
+  | "notFound"
+  | "gone"
+  | "rateLimit"
+  | "unavailable"
+  | "other";
 
 /** An OpenTodo answer that failed; `code` is the server's `error.code`, for the M13.0 report. */
 export class OpentodoApiError extends Error {
@@ -263,10 +273,12 @@ export function getGithubErrorMessage(error: unknown): string {
 const OPENTODO_TEXT: Record<OpentodoFailure, string> = {
   setup: "OpenTodo: enter the server URL and an API token in the Vault Planner settings.",
   auth: "OpenTodo token invalid or revoked – paste a new one in the Vault Planner settings.",
-  scope: "The OpenTodo token may not do this – it must be an agent token (README, Setup step 8).",
+  scope: "The OpenTodo token may not do this – it must be an \"Assistant\" token (README, Setup step 8).",
+  restricted: "The OpenTodo token is limited to some workspaces – create one for all workspaces (README, Setup step 8).",
   writesOff:
     "Assistant changes are off in OpenTodo – turn on “Assistants may make changes” and “Changes to my tasks” there.",
   notFound: "No OpenTodo server at this address – check the server URL in the Vault Planner settings.",
+  gone: "The task no longer exists in OpenTodo – the list is read again.",
   rateLimit: "OpenTodo's rate limit is reached – the next read tries again in a minute.",
   unavailable: "The OpenTodo server is not answering – try again later.",
   other: "Unexpected error accessing OpenTodo.",

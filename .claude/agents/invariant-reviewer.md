@@ -1,6 +1,6 @@
 ---
 name: invariant-reviewer
-description: Read-only audit of the Vault Planner's safety invariants — where tokens live, which hosts get a request, the three vault writes, the two Planner writes, the To Do and GitHub writes and the Outlook write path. Use before the plugin goes into the live vault (implementation plan M5, step 4), after changes to src/auth.ts, src/lib/oauth.ts, src/graph.ts, src/lib/graphRequests.ts, src/github.ts, src/lib/github.ts, src/opentodo.ts, src/lib/opentodo.ts, src/vault.ts, src/lib/taskLine.ts or the drop and menu handlers in src/view.ts, and when asked for a security or safety review. Reports findings by severity and changes nothing.
+description: Read-only audit of the Vault Planner's safety invariants — where tokens live, which hosts get a request, the three vault writes, the two Planner writes, the To Do, GitHub and OpenTodo writes and the Outlook write path. Use before the plugin goes into the live vault (implementation plan M5, step 4), after changes to src/auth.ts, src/lib/oauth.ts, src/graph.ts, src/lib/graphRequests.ts, src/github.ts, src/lib/github.ts, src/opentodo.ts, src/lib/opentodo.ts, src/vault.ts, src/lib/taskLine.ts or the drop and menu handlers in src/view.ts, and when asked for a security or safety review. Reports findings by severity and changes nothing.
 tools: Read, Glob, Grep, Bash
 ---
 
@@ -40,7 +40,8 @@ You do NOT write code. You find risks, rank them, and name the fix with file and
       (`parseServerUrl`: `https://host[:port]` only), and never into `data.json`, a Notice, an error
       text or the M13.0 probe report
 - [ ] `window.open` is reachable only from a click — the two sign-in buttons, "Open in Planner",
-      a Planner, To Do or GitHub card (the last only for a `https://github.com/` URL);
+      a Planner, To Do, GitHub or OpenTodo card or block menu (GitHub only for a `https://github.com/`
+      URL, OpenTodo only at the server URL from the settings);
       trace every caller. No timer, no 401 path, no failed refresh opens the browser (Invariant 6)
 - [ ] A refresh still in flight after sign-out or a new sign-in neither stores its token nor
       clears the new one
@@ -57,14 +58,17 @@ You do NOT write code. You find risks, rank them, and name the fix with file and
       GitHub token only) and the OpenTodo server from the settings (M13, the OpenTodo token only, below
       `OPENTODO_API_PATH`) are the only other hosts
 - [ ] No telemetry, no request the user did not cause apart from the reads: calendar every 15 s,
-      Planner, To Do and GitHub every 60 s, all on returning to the view; the category colours on opening the view
+      Planner, To Do, GitHub and OpenTodo every 60 s, all on returning to the view; OpenTodo's project
+      members only on a tick; the category colours on opening the view
       and after sign-in (`/me/outlook/masterCategories`, read only)
 - [ ] The work scope asks for nothing beyond `Calendars.ReadWrite`, `MailboxSettings.Read` and,
       with the Planner switch on, `Tasks.ReadWrite`; the personal scope (M9, `consumers`) for nothing
       beyond `Tasks.ReadWrite` and `Calendars.ReadWrite` (plus the OIDC scopes each). The personal
       token goes to `graph.microsoft.com` only, its token requests to `LOGIN_BASE/consumers`
-- [ ] Nothing reads the personal account while the "To Do (personal)" switch is off
+- [ ] Nothing reads the personal account while the "To Do (personal)" and "OpenTodo" switches are
+      both off; with only "OpenTodo" on, only its private calendar, never To Do
 - [ ] Nothing reads GitHub while the "GitHub Project" switch is off or URL or token are missing
+- [ ] Nothing reads OpenTodo while the "OpenTodo" switch is off or URL or token are missing
 
 ## Outlook writes (`src/graph.ts`, `src/lib/graphRequests.ts`, `src/view.ts`)
 
@@ -72,9 +76,9 @@ You do NOT write code. You find risks, rank them, and name the fix with file and
 - [ ] Every POST, PATCH and DELETE follows a gesture (drop, drag, resize, menu) — none from the
       poll, a refresh or a render
 - [ ] Only our own blocks — property value `<this vault>|<blockId>`, `planner:<taskId>`,
-      `todo:<taskId>` or `github:<issueId>` — can be moved, resized or deleted. A foreign meeting or another vault's block
+      `todo:<taskId>`, `github:<issueId>` or `opentodo:<taskId>` — can be moved, resized or deleted. A foreign meeting or another vault's block
       that can be changed is CRITICAL
-- [ ] Two calendars (M9.1b): a To Do card is booked into the PRIVATE calendar through `todoGraph`,
+- [ ] Two calendars (M9.1b): a To Do or OpenTodo card is booked into the PRIVATE calendar through `todoGraph`,
       vault, Planner and GitHub tasks into the work calendar through `graph`; a move or delete goes back
       through the account of the calendar the event came from (`extendedProps.calendar`). Any
       cross-over — a work block written with the personal token or the other way round — is HIGH
@@ -106,6 +110,16 @@ You do NOT write code. You find risks, rank them, and name the fix with file and
 - [ ] It follows a click on a GitHub card; an issue assigned to others asks in a `Modal` first
 - [ ] No automatic retry; a failure ends in a Notice and a re-read
 - [ ] Booking a GitHub issue writes nothing to the vault or to GitHub
+
+## OpenTodo writes (`src/opentodo.ts`, `src/lib/opentodo.ts`, `src/view.ts`, Invariant 10)
+
+- [ ] Exactly one OpenTodo write exists: `completeTask`, a PATCH of `/api/v1/tasks/{id}` with
+      `{ completed_at }` and nothing else — no POST, DELETE or other PATCH anywhere
+- [ ] It follows a click on an OpenTodo card; a recurring task has no checkbox; a task with a
+      project reads that project's members first and asks in a `Modal` unless there is exactly one;
+      a failed members read asks too; the Inbox never asks
+- [ ] No automatic retry; a failure ends in a Notice and a re-read
+- [ ] Booking an OpenTodo task writes nothing to the vault or to OpenTodo
 
 ## Vault writes (`src/vault.ts`, `src/lib/taskLine.ts`, Invariants 2–3)
 

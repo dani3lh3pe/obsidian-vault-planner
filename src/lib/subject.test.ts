@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanTitle, eventBody, eventSubject, githubEventBody, todoEventBody } from "./subject";
+import { cleanTitle, eventBody, eventSubject, githubEventBody, opentodoEventBody, todoEventBody } from "./subject";
 
 describe("cleanTitle", () => {
   it("drops a parenthesised source link and the effort field", () => {
@@ -42,6 +42,14 @@ describe("eventBody", () => {
 
   it("leaves out a missing project", () => {
     expect(eventBody({ path: "10_Kunden/K/K.md", customer: "K", project: null }, "Vault")).not.toContain("Project:");
+  });
+});
+
+describe("opentodoEventBody (M13)", () => {
+  it("names the project or the Inbox, and the task in the web app", () => {
+    expect(opentodoEventBody({ project: "Inbox" }, "https://todo.example.net/?task=o-1")).toBe(
+      "Focus block from Obsidian\nOpenTodo: Inbox\nhttps://todo.example.net/?task=o-1",
+    );
   });
 });
 

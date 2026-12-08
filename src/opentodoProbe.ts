@@ -1,7 +1,8 @@
 import { Modal, Notice, type App } from "obsidian";
 import { getOpentodoErrorMessage, OpentodoApiError, TimeoutError } from "./lib/errors";
 import { isRecord } from "./lib/odata";
-import { listableTasks, taskWebUrl, type OpentodoTaskData } from "./lib/opentodo";
+import { mapOpentodoTasks, taskWebUrl } from "./lib/opentodo";
+import type { OpentodoTask } from "./lib/types";
 import type { OpentodoClient } from "./opentodo";
 
 /**
@@ -25,31 +26,33 @@ const failure = (error: unknown): string => {
 
 interface ProbeResult {
   report: string;
-  first: OpentodoTaskData | null;
+  first: OpentodoTask | null;
 }
 
 async function runProbe(client: OpentodoClient): Promise<ProbeResult> {
   // Never the address nor a title: the report goes into the chat, its answers into git.
   const lines = [`Server URL: ${client.server === null ? "not set" : "set"}`];
+  let account = "";
   try {
     const me = await client.get("/me");
+    account = isRecord(me) && isRecord(me.user) && typeof me.user.id === "string" ? me.user.id : "";
     const auth = isRecord(me) && isRecord(me.auth) ? me.auth : {};
     const scope = typeof auth.scope === "string" ? auth.scope : "?";
     const writes = typeof auth.writes_allowed === "boolean" ? String(auth.writes_allowed) : "?";
     const denied = typeof auth.writes_denied === "string" ? ` (${auth.writes_denied})` : "";
-    lines.push(`Reachable: yes. Token scope: ${scope}${scope === "agent" ? "" : " (expected: agent)"}. Writes allowed: ${writes}${denied}.`);
+    lines.push(`Reachable: yes. Token scope: ${scope}${scope === "agent" ? "" : " (expected: agent, \"Assistant\" in OpenTodo)"}. Writes allowed: ${writes}${denied}.`);
   } catch (error) {
     lines.push(`Reachable: NO. ${failure(error)}`);
     return { report: lines.join("\n"), first: null };
   }
   try {
-    const tasks = await client.readTasks();
+    const { tasks } = await client.readTasks();
     const projects = await client.readProjects();
-    const listed = listableTasks(tasks, projects);
+    const listed = mapOpentodoTasks(tasks, projects, account).filter((task) => task.listed && task.status === " ");
     lines.push(
       `Projects: ${projects.length}, archived ${projects.filter((project) => project.archived).length}.`,
-      `Tasks: ${tasks.length} in all, ${listed.length} listed (open, top level, not archived).`,
-      `Listed: ${listed.filter((task) => task.recurring).length} recurring, ${listed.filter((task) => task.projectId === null).length} in the Inbox.`,
+      `Tasks: ${tasks.length} in all, ${listed.length} listed (open, top level, not archived, assigned to you or nobody).`,
+      `Listed: ${listed.filter((task) => task.isRecurring).length} recurring, ${listed.filter((task) => task.projectId === null).length} in the Inbox.`,
     );
     const first = listed[0] ?? null;
     lines.push(first === null ? "No listed task to open." : "First listed task found — use the button to open it.");

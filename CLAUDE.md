@@ -6,8 +6,8 @@ detail, this file points to it.
 ## Project
 
 An Obsidian plugin for **one** user: on the left the open tasks from the vault's notes (with
-a switch also the user's own Planner tasks, their personal To Dos and their issues of one GitHub
-Project), on the right their own Outlook calendar. Dragging a task into a gap creates a focus block in Outlook.
+a switch also the user's own Planner tasks, their personal To Dos, their issues of one GitHub
+Project and the tasks of their self-hosted OpenTodo), on the right their own Outlook calendar. Dragging a task into a gap creates a focus block in Outlook.
 
 > **The goal in one sentence:** in the morning, review the open tasks in under two minutes, drag
 > the ones relevant for today into free calendar gaps, done. Whatever does not speed up this flow
@@ -76,8 +76,8 @@ files.
    saved. The target line is found in the current content by block id or by unique raw text, never
    by line number; line endings stay byte-exact. Not found or ambiguous means: abort and report. A
    new task's place is computed on the current content as well.
-4. **Graph follows the graph-calendar skill**, in both calendars. Never `attendees`. To Do blocks
-   live only in the private calendar, all others only in the work calendar.
+4. **Graph follows the graph-calendar skill**, in both calendars. Never `attendees`. To Do and
+   OpenTodo blocks live only in the private calendar, all others only in the work calendar.
 5. **All HTTP calls go through `requestUrl`, never `fetch`**, and only to `login.microsoftonline.com`,
    `graph.microsoft.com`, since M12 `api.github.com/graphql` and, since M13, the OpenTodo server whose
    `https://` URL is a setting (no host name in the repo). No telemetry.
@@ -86,7 +86,8 @@ files.
    M9 the personal account), and so do the GitHub token (M12) and the OpenTodo agent token (M13),
    both pasted in the settings. Signing out of, or a failure in, one account leaves the others
    untouched. Only a click opens the browser
-   ("Sign in" for both accounts, "Open in Planner", a Planner, To Do or GitHub card), never a timer.
+   ("Sign in" for both accounts, "Open in Planner", a Planner, To Do, GitHub or OpenTodo card), never
+   a timer.
 7. **The plugin writes exactly two things to Planner, both only on a user action:** completing
    (`percentComplete: 100`) and moving to another bucket. Always with `If-Match`; a 412 is never
    retried automatically. If the task is assigned to other people too, a dialog asks first.
@@ -97,10 +98,16 @@ files.
    (`closeIssue`, `stateReason: COMPLETED`); the project's workflow sets Done. Never `Status`,
    `Fällig`, `Woche` or anything else of the issue or project. If the issue is assigned to other
    people too, a dialog asks first. GitHub has no `If-Match`; closing twice is harmless.
+10. **The plugin writes exactly one thing to OpenTodo (M13), only on a click:** completing
+    (`PATCH /api/v1/tasks/{id}` with `completed_at`). No date, project or title change, no creating,
+    no deleting. A task in a project with more than one member — read on the click, an unreadable
+    list counts as shared — asks in a dialog first; the Inbox never asks. A recurring task has no
+    checkbox. OpenTodo has no `If-Match`.
 
 The link task ↔ event is the extended property with the value `<vaultName>|<blockId>`, for Planner
 tasks vault-independent `planner:<taskId>`, for To Do tasks `todo:<taskId>` (in the private
-calendar), for GitHub issues `github:<issue node id>`.
+calendar), for GitHub issues `github:<issue node id>`, for OpenTodo tasks `opentodo:<taskId>` (in
+the private calendar).
 Its GUID in `src/config.ts` is **never** changed.
 
 ## Tasks plugin
@@ -122,8 +129,8 @@ Its GUID in `src/config.ts` is **never** changed.
 ## Concurrency
 
 `lib/readGate.ts` owns the rules for the calendar, `lib/remoteSource.ts` the same for Planner,
-To Do and GitHub (the newest read counts, write mark until a different etag; GitHub's etag is the
-issue's `updatedAt`). For the calendar: only the
+To Do, GitHub and OpenTodo (the newest read counts, write mark until a different etag; GitHub's etag
+is the issue's `updatedAt`, OpenTodo's `completed_at` plus `due.date`). For the calendar: only the
 answer of the most recently started read counts, during a gesture (drag, resize, PATCH) nothing is
 applied, and "Saving…" ends only after the first read that was started after the POST. `droppable`
 does **not** block external drops in FullCalendar 6.1.21 — the gate is `eventAllow`.
@@ -166,9 +173,9 @@ Conventional Commits. Before a multi-file commit `/ponytail-review`, decide ever
 Daniel, then `/code-review`. Neither replaces the other: ponytail-review does not look for bugs.
 The level depends on what a bug costs, not on the size of the diff:
 
-- **high** — everything that writes: Outlook events, the three vault, the two Planner, the To Do
-  and the GitHub write, sign-in and tokens
-- **medium** — read paths (calendar, Planner, To Do, GitHub), task index
+- **high** — everything that writes: Outlook events, the three vault, the two Planner, the To Do,
+  the GitHub and the OpenTodo write, sign-in and tokens
+- **medium** — read paths (calendar, Planner, To Do, GitHub, OpenTodo), task index
 - **low** — pure UI
 
 If a diff touches several levels, the highest applies. `/code-review` is skipped only for docs or

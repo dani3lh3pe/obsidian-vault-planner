@@ -10,6 +10,8 @@ body {
   /* GitHub (M12): graphite, darker so white text reads. Not violet: that is Obsidian's default
      accent, the colour of vault cards. */
   --vp-github: oklch(0.45 0.03 260);
+  /* OpenTodo (M13): amber, warm against the cool other sources; white text reads on it. */
+  --vp-opentodo: oklch(0.55 0.13 60);
 }
 
 .vault-planner-view {
@@ -176,6 +178,10 @@ body {
 
 .vp-card.is-github {
   --vp-source: var(--vp-github);
+}
+
+.vp-card.is-opentodo {
+  --vp-source: var(--vp-opentodo);
 }
 
 /* A recurring To Do task has no checkbox (spec Nr. 30): a repeat icon of the same size keeps the
@@ -427,6 +433,11 @@ body {
 
 .vault-planner-view .fc .vp-source-github {
   --vp-source: var(--vp-github);
+  --fc-event-text-color: white;
+}
+
+.vault-planner-view .fc .vp-source-opentodo {
+  --vp-source: var(--vp-opentodo);
   --fc-event-text-color: white;
 }
 

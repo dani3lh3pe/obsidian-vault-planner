@@ -1381,7 +1381,7 @@ settings instead of a button (Obsidian has no public API to open a settings tab)
 | Switch off | GitHub cards and hints disappear, GitHub blocks show no state |
 | Light and dark theme, and the drag preview | Graphite is readable with white text and stands apart from vault cards |
 
-## M13 — OpenTodo as a fourth remote source (M13.0 built as code)
+## M13 — OpenTodo as a fourth remote source (M13.1 built as code)
 
 **Status:** grilling and spec finished (2026-12-08, spec in `.scratch/m13-opentodo/spec.md`, not
 versioned). **M13.0 built as code (2026-12-08):** the settings section "OpenTodo" (server URL,
@@ -1393,6 +1393,37 @@ logic against the live server (`http://127.0.0.1:3080`; the host does not resolv
 name): the agent token reports `scope: agent`, 89 tasks, 39 listed (9 recurring, 30 in the Inbox),
 401 without a token and 404 for an unknown path classified as decided. Not verified: the tailnet
 address from Obsidian on Windows and `?task=<id>` — the M13.0 rows below.
+
+**M13.1 built as code (2026-12-08), before the M13.0 report, at Daniel's request:** the switch
+"OpenTodo", the cards (amber, customer "OpenTodo", project or "Inbox"), blocks in the private
+calendar (`opentodo:<taskId>`), the block states and menu, and the one write of Invariant 10 with
+the members read on the tick. The private calendar is now read when "To Do (personal)" **or**
+"OpenTodo" is on. Checked on the server host against live data with the plugin's own mapping: 90
+tasks, 40 cards (9 recurring, 31 in the Inbox), none unreadable. Verified in OpenTodo's
+`docs/api.md` (v1.16.0): an agent token may `PATCH /api/v1/tasks/{id}` with `completed_at` in unix
+ms; `GET /api/v1/projects/{id}/members` answers `{members: […]}`. Not tested live: the tick itself
+(it would write to Daniel's OpenTodo).
+
+**Accepted in review (2026-12-08):** a changed server URL keeps the token, so the next read sends it
+to the new host. The URL is taken only on leaving the field, only `https://`, and only Daniel types
+it; clearing the token on every host change would cost a paste each time. The M13.0 probe reads
+with the switch off; it goes with the M13.0 answers.
+
+**Verification M13.1** (manual, Windows; the M13.0 rows first):
+
+| Action | What it proves |
+| --- | --- |
+| Switch on "OpenTodo" with URL and token | "Loading OpenTodo tasks…", then amber cards under "OpenTodo"; no subtask, a task without project shows "Inbox"; in the shared project no task assigned to someone else |
+| Click a card | The task opens in OpenTodo's web app (`?task=<id>`) |
+| Drag a card into a slot | A block in the private calendar (Outlook.com), amber; the card shows the slot |
+| Tick off a task in the Inbox | No dialog; "Saving…", the card goes, OpenTodo's history shows "AI assistant (…)", the block turns pale with a check |
+| Tick off a task of the shared project | First the dialog naming the task; "Cancel" leaves it open |
+| A recurring task | Repeat icon instead of a checkbox, tooltip "tick it off in OpenTodo" |
+| Right-click its block | "Open in OpenTodo" opens the task |
+| Sign out the personal account ("To Do (personal)" off) | Cards stay, cannot be dragged; hint "Personal account not signed in – OpenTodo tasks cannot be dragged …" with "Sign in" |
+| Disconnect Tailscale, wait a minute | "No connection to the OpenTodo server – is Tailscale connected?" with "Retry"; the last cards stay, calendar and the other sources keep running |
+| Turn off "Assistants may make changes", tick off | "Assistant changes are off in OpenTodo …"; the card stays open |
+| Light and dark theme, drag preview | Amber is readable with white text and stands apart from the other sources |
 
 **Verification M13.0** (manual, Windows):
 
@@ -1614,6 +1645,11 @@ a meeting, so the skill needs neither the vault nor the plugin.
   is rarely the booked time; the skill's confirmation step is the answer to that, not a timer.
 
 ## Open, not blocking
+
+- **OpenTodo (M13): ticking off a task with open subtasks** completes only the task. OpenTodo's app
+  completes the open subtasks with it, unless the account keeps them open (`keep_open_subtasks` in
+  `/me`); through the plugin they stay open, invisible because subtasks are never listed. A fix would
+  be more writes than Invariant 10 allows. Found 2026-12-08 in OpenTodo's `docs/api.md`.
 
 - OpenTodo (M13): a recurring task keeps its id when the series moves on, so its block keeps
   reading "open". A link with the occurrence date (`opentodo:<id>@<due>`) would let the block show

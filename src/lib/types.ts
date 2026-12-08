@@ -155,7 +155,36 @@ export interface GithubTask {
   othersAssigned: number;
 }
 
-export type AnyTask = VaultTask | PlannerTask | TodoTask | GithubTask;
+/**
+ * A task of the self-hosted OpenTodo (M13). The snapshot holds every task that is not deleted, so a
+ * block knows "completed"; the list shows only `listed`. The same list fields as the other sources.
+ */
+export interface OpentodoTask {
+  source: "opentodo";
+  id: string;
+  /** `completed_at` and `due.date`: the write mark holds until a read shows another. */
+  etag: string;
+  /** The title. */
+  description: string;
+  /** " " open, "x" completed. */
+  status: string;
+  priority: Priority;
+  /** `due.date`. */
+  due: string | null;
+  scheduled: null;
+  isWaiting: false;
+  /** No checkbox: ticked off in OpenTodo (spec M13, decision 9). */
+  isRecurring: boolean;
+  customer: string;
+  /** The project's name, "Inbox" without a project, null when the answer does not name it. */
+  project: string | null;
+  /** null: the Inbox, never shared. */
+  projectId: string | null;
+  /** Neither a subtask nor in an archived project nor assigned to someone else. */
+  listed: boolean;
+}
+
+export type AnyTask = VaultTask | PlannerTask | TodoTask | GithubTask | OpentodoTask;
 
 export interface PlannerBucket {
   id: string;

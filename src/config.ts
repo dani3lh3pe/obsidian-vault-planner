@@ -96,6 +96,8 @@ export const GITHUB_STATUS = { inProgress: "In Progress", blocked: "Blocked", do
  * the plugin talks to (Invariant 5), and the only one that is a setting: no host name in the repo.
  */
 export const OPENTODO_API_PATH = "/api/v1";
+/** OpenTodo's cards share one filter entry; the project, or "Inbox", is theirs. Read on Planner's clock. */
+export const OPENTODO_LABEL = "OpenTodo";
 /** `requestUrl` has no timeout of its own. */
 export const REQUEST_TIMEOUT_MS = 30_000;
 /** Renew the access token this long before it expires. */

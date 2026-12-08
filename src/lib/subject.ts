@@ -55,6 +55,11 @@ export function githubEventBody(task: { project: string; url: string }): string 
   return ["Focus block from Obsidian", `GitHub: ${task.project}`, task.url].join("\n");
 }
 
+/** The same for an OpenTodo task (M13): its project or "Inbox", and the task in the web app. */
+export function opentodoEventBody(task: { project: string | null }, webUrl: string): string {
+  return ["Focus block from Obsidian", `OpenTodo: ${task.project ?? "unknown project"}`, webUrl].join("\n");
+}
+
 /** The same for a Planner task: its plan, and the way to it without Obsidian. */
 export function plannerEventBody(task: { project: string | null }, webUrl: string): string {
   return ["Focus block from Obsidian", `Planner: ${task.project ?? "unknown plan"}`, webUrl].join("\n");

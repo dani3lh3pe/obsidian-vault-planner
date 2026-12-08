@@ -22,9 +22,10 @@ import {
 import type { Graph } from "./graph";
 import type VaultPlannerPlugin from "./main";
 import type { ChangeReason } from "./main";
-import { getErrorMessage, getGithubErrorMessage, getPersonalErrorMessage, isAuthExpired } from "./lib/errors";
+import { getErrorMessage, getGithubErrorMessage, getOpentodoErrorMessage, getPersonalErrorMessage, isAuthExpired } from "./lib/errors";
 import { isGithubTask, issueWebUrl, type GithubSnapshot } from "./lib/github";
 import { preselect, targetName, taskTargets, type CustomerTargets } from "./lib/newTask";
+import { isOpentodoTask, taskWebUrl, type OpentodoSnapshot } from "./lib/opentodo";
 import { isPlannerTask, plannerWebUrl, type PlannerSnapshot } from "./lib/planner";
 import { RemoteSource } from "./lib/remoteSource";
 import { isTodoTask, todoWebUrl, type TodoSnapshot } from "./lib/todo";
@@ -37,6 +38,8 @@ import {
   githubKey,
   inRange,
   linkKey,
+  opentodoIdOf,
+  opentodoKey,
   plannerIdOf,
   plannerKey,
   planStatus,
@@ -45,7 +48,7 @@ import {
   todoKey,
   weekStart,
 } from "./lib/schedule";
-import { cleanTitle, eventBody, eventSubject, githubEventBody, plannerEventBody, todoEventBody } from "./lib/subject";
+import { cleanTitle, eventBody, eventSubject, githubEventBody, opentodoEventBody, plannerEventBody, todoEventBody } from "./lib/subject";
 import { newBlockId, newTaskLines } from "./lib/taskLine";
 import { buildList, isOpen, type ListOptions } from "./lib/taskList";
 import { formatDue, formatSlot, formatSlotWithDate, plannerDay, shiftWorkdays } from "./lib/time";
@@ -60,6 +63,10 @@ const UNPLANNED: PlanStatus = { kind: "unplanned" };
 /** A dragged card's To Do id — a To Do card goes into the private calendar (spec no. 18, 47). */
 const todoIdFrom = (props: { todoId?: unknown }): string | null =>
   typeof props.todoId === "string" && props.todoId !== "" ? props.todoId : null;
+
+/** The same for an OpenTodo card (M13, decision 12). */
+const opentodoIdFrom = (props: { opentodoId?: unknown }): string | null =>
+  typeof props.opentodoId === "string" && props.opentodoId !== "" ? props.opentodoId : null;
 
 /**
  * The toolbar's views. dayCount counts visible days only: with the weekend hidden, "3" from
@@ -90,7 +97,8 @@ interface CardData {
   plannerId: string | null;
   todoId: string | null;
   githubId: string | null;
-  /** False for a recurring To Do task until M9.0 shows Graph keeps its series (spec no. 30, 37). */
+  opentodoId: string | null;
+  /** False for a recurring To Do or OpenTodo task: ticked off in its own app (spec no. 30, 37; M13 no. 9). */
   checkable: boolean;
   /** The Tasks emoji of a set priority, and its name for screen readers. */
   priority: { mark: string; name: string } | null;
@@ -269,6 +277,7 @@ export class PlannerView extends ItemView {
   private readonly plannerSource = new RemoteSource<PlannerSnapshot>();
   private readonly todoSource = new RemoteSource<TodoSnapshot>();
   private readonly githubSource = new RemoteSource<GithubSnapshot>();
+  private readonly opentodoSource = new RemoteSource<OpentodoSnapshot>();
   /** Outlook category name -> colour preset. Empty until read, and after a failed read. */
   private categoryColors: ReadonlyMap<string, number> = new Map();
   /** Only the newest category read may land: an older one may be the previous account's. */
@@ -282,6 +291,7 @@ export class PlannerView extends ItemView {
   private plannerHintEl: HTMLElement | null = null;
   private todoHintEl: HTMLElement | null = null;
   private githubHintEl: HTMLElement | null = null;
+  private opentodoHintEl: HTMLElement | null = null;
   private countEl: HTMLElement | null = null;
   private listEl: HTMLElement | null = null;
   private loadingEl: HTMLElement | null = null;
@@ -328,13 +338,14 @@ export class PlannerView extends ItemView {
     this.unsubscribe = this.plugin.onChange((reason) => this.onPluginChange(reason));
     // Registered on the VIEW, not the plugin: closing the tab must stop the poll.
     this.registerInterval(window.setInterval(() => this.poll(), REFRESH_INTERVAL_MS));
-    // Planner, To Do and GitHub on their own clock: a 429 there must not stall the calendar.
+    // Planner, To Do, GitHub and OpenTodo on their own clock: a 429 there must not stall the calendar.
     this.registerInterval(
       window.setInterval(() => {
         if (!this.isVisible()) return;
         void this.refreshPlanner();
         void this.refreshTodo();
         void this.refreshGithub();
+        void this.refreshOpentodo();
       }, PLANNER_REFRESH_INTERVAL_MS),
     );
     this.registerDomEvent(document, "visibilitychange", () => this.onReturn());
@@ -349,6 +360,7 @@ export class PlannerView extends ItemView {
     void this.refreshPlanner();
     void this.refreshTodo();
     void this.refreshGithub();
+    void this.refreshOpentodo();
     void this.loadCategoryColors();
   }
 
@@ -378,6 +390,7 @@ export class PlannerView extends ItemView {
     this.plannerHintEl = left.createDiv({ cls: "vp-banner" });
     this.todoHintEl = left.createDiv({ cls: "vp-banner" });
     this.githubHintEl = left.createDiv({ cls: "vp-banner" });
+    this.opentodoHintEl = left.createDiv({ cls: "vp-banner" });
 
     // Controls live OUTSIDE the container that is rebuilt, so typing keeps its focus.
     const controls = left.createDiv({ cls: "vp-controls" });
@@ -420,6 +433,7 @@ export class PlannerView extends ItemView {
           plannerId: el.dataset.plannerId,
           todoId: el.dataset.todoId,
           githubId: el.dataset.githubId,
+          opentodoId: el.dataset.opentodoId,
         },
       }),
     });
@@ -474,12 +488,13 @@ export class PlannerView extends ItemView {
       // mousedown; resizing uses the same option.
       eventDragMinDistance: 0,
       // THE drop gate. `droppable` does not stop drops from the list in 6.1.21 — external drops
-      // only consult dropAccept and eventAllow. Not ready, or the all-day row: refused. A To Do card
-      // or a private block needs the private calendar, everything else the work one (spec no. 47).
+      // only consult dropAccept and eventAllow. Not ready, or the all-day row: refused. A To Do or
+      // OpenTodo card or a private block needs the private calendar, everything else the work one
+      // (spec no. 47, M13 no. 12).
       eventAllow: (span, moving) => {
         if (span.allDay) return false;
-        const props = (moving?.extendedProps ?? {}) as { todoId?: unknown; calendar?: unknown };
-        return todoIdFrom(props) !== null || props.calendar === "private" ? this.privateReady : this.ready;
+        const props = (moving?.extendedProps ?? {}) as { todoId?: unknown; opentodoId?: unknown; calendar?: unknown };
+        return todoIdFrom(props) !== null || opentodoIdFrom(props) !== null || props.calendar === "private" ? this.privateReady : this.ready;
       },
       datesSet: (arg) => this.onDatesSet(arg),
       eventReceive: (arg) => this.onEventReceive(arg),
@@ -502,7 +517,7 @@ export class PlannerView extends ItemView {
     return document.visibilityState === "visible" && this.containerEl.isShown();
   }
 
-  /** Back from Outlook, Planner, To Do or GitHub: all may have changed. The task sources at most every 30 s. */
+  /** Back from Outlook, Planner, To Do, GitHub or OpenTodo: all may have changed. The task sources at most every 30 s. */
   private onReturn(): void {
     this.poll();
     if (!this.isVisible()) return;
@@ -511,6 +526,7 @@ export class PlannerView extends ItemView {
     if (due(this.plannerSource.readAt)) void this.refreshPlanner();
     if (due(this.todoSource.readAt)) void this.refreshTodo();
     if (due(this.githubSource.readAt)) void this.refreshGithub();
+    if (due(this.opentodoSource.readAt)) void this.refreshOpentodo();
   }
 
   private poll(): void {
@@ -524,6 +540,16 @@ export class PlannerView extends ItemView {
       this.githubSource.clear();
       this.renderAll();
       void this.refreshGithub(true);
+      return;
+    }
+    // OpenTodo's switch, URL or token, the same way. The switch also decides whether the private
+    // calendar is read (M13 no. 12): it goes now when nothing needs it any more, and is read when it does.
+    if (reason === "opentodo") {
+      this.opentodoSource.clear();
+      if (!this.readsPrivate()) this.applyPrivate(null);
+      this.renderAll();
+      void this.refreshOpentodo(true);
+      void this.refresh(true);
       return;
     }
     // The Planner switch changes the token's scope too: the calendar reads with the new one.
@@ -621,10 +647,16 @@ export class PlannerView extends ItemView {
     }
   }
 
-  /** To Do and the private calendar are read only with the switch on and the personal account signed in. */
-  private readsPrivate(): boolean {
+  /** To Do is read only with its switch on and the personal account signed in. */
+  private readsTodo(): boolean {
     const { settings, todoAuth } = this.plugin;
     return settings.todoEnabled && todoAuth.configured && todoAuth.signedIn;
+  }
+
+  /** The private calendar the same, for To Do's or OpenTodo's blocks (M13 no. 12). */
+  private readsPrivate(): boolean {
+    const { settings, todoAuth } = this.plugin;
+    return (settings.todoEnabled || settings.opentodoEnabled) && todoAuth.configured && todoAuth.signedIn;
   }
 
   /** The one place a calendar side names its account: the Graph client and the error texts. */
@@ -667,7 +699,7 @@ export class PlannerView extends ItemView {
    * work account. Nothing is read while the switch is off.
    */
   private async refreshTodo(force = false): Promise<void> {
-    if (!this.readsPrivate()) {
+    if (!this.readsTodo()) {
       // Tasks gone: the whole list. Otherwise only the hint — "not signed in" comes and goes with
       // the switch, and a full render on every tick would rebuild the list under a drag.
       if (this.todoSource.clear()) this.renderAll();
@@ -693,6 +725,22 @@ export class PlannerView extends ItemView {
     }
     if (this.githubSource.snapshot === null) this.renderSourceHints();
     if (await this.githubSource.read(() => this.plugin.github.readProject(), getGithubErrorMessage, force)) this.renderAll();
+  }
+
+  /** OpenTodo is read only with the switch on, a server URL and a token (M13). No Microsoft account needed. */
+  private readsOpentodo(): boolean {
+    return this.plugin.settings.opentodoEnabled && this.plugin.opentodo.configured;
+  }
+
+  /** OpenTodo (M13). Like GitHub: a hint, never a banner; nothing read while switched off. */
+  private async refreshOpentodo(force = false): Promise<void> {
+    if (!this.readsOpentodo()) {
+      if (this.opentodoSource.clear()) this.renderAll();
+      else this.renderSourceHints();
+      return;
+    }
+    if (this.opentodoSource.snapshot === null) this.renderSourceHints();
+    if (await this.opentodoSource.read(() => this.plugin.opentodo.readSnapshot(), getOpentodoErrorMessage, force)) this.renderAll();
   }
 
   /**
@@ -776,8 +824,8 @@ export class PlannerView extends ItemView {
     const now = new Date();
     const blocks = blocksByTask([...this.events, ...this.privateEvents], this.app.vault.getName(), statusWindow(now));
     return (task) => {
-      // No private calendar read yet: a To Do task's status is unknown — no line (spec no. 49).
-      if (isTodoTask(task) && !this.privateReady) return UNPLANNED;
+      // No private calendar read yet: a To Do or OpenTodo task's status is unknown — no line (spec no. 49).
+      if ((isTodoTask(task) || isOpentodoTask(task)) && !this.privateReady) return UNPLANNED;
       const key = linkKey(task);
       return key === null ? UNPLANNED : planStatus(blocks.get(key), now);
     };
@@ -857,19 +905,29 @@ export class PlannerView extends ItemView {
         : null,
     );
 
+    const signIn: [string, () => void] = [
+      "Sign in",
+      () => {
+        todoAuth.login().catch((error: unknown) => new Notice(getPersonalErrorMessage(error)));
+      },
+    ];
+    // The private calendar (spec no. 51). Loading only while a read really runs: after a work
+    // read that succeeded — a failed or missing one has its own banner.
+    const privateHint: Hint =
+      this.privateError !== null
+        ? { text: this.privateError, warning: true, action: ["Retry", () => void this.refresh(true)] }
+        : this.ready && !this.privateReady
+          ? { text: "Loading private calendar…", warning: false }
+          : this.privateDropped > 0
+            ? { text: `Not every private event was readable (${this.privateDropped}) – the calendar does not show everything.`, warning: true }
+            : null;
+    // An error first, from either: a lasting "truncated" must not hide that drops fail.
+    const first = (a: Hint, b: Hint): Hint => (a?.action ? a : null) ?? (b?.action ? b : null) ?? a ?? b;
+
     let todo: Hint = null;
     if (settings.todoEnabled && (!todoAuth.configured || !todoAuth.signedIn)) {
       // Switched on, signed out: say so, with the one way forward (spec no. 39).
-      todo = {
-        text: "Personal account not signed in – without signing in there are no To Do tasks.",
-        warning: false,
-        action: [
-          "Sign in",
-          () => {
-            todoAuth.login().catch((error: unknown) => new Notice(getPersonalErrorMessage(error)));
-          },
-        ],
-      };
+      todo = { text: "Personal account not signed in – without signing in there are no To Do tasks.", warning: false, action: signIn };
     } else if (settings.todoEnabled) {
       // The personal error texts already name the account.
       todo = fromSource(
@@ -881,20 +939,30 @@ export class PlannerView extends ItemView {
         },
         () => void this.refreshTodo(true),
       );
-      // The private calendar (spec no. 51). Loading only while a read really runs: after a work
-      // read that succeeded — a failed or missing one has its own banner.
-      const privateHint: Hint =
-        this.privateError !== null
-          ? { text: this.privateError, warning: true, action: ["Retry", () => void this.refresh(true)] }
-          : this.ready && !this.privateReady
-            ? { text: "Loading private calendar…", warning: false }
-            : this.privateDropped > 0
-              ? { text: `Not every private event was readable (${this.privateDropped}) – the calendar does not show everything.`, warning: true }
-              : null;
-      // An error first, from either side: a lasting "truncated" must not hide that drops fail.
-      todo = (todo?.action ? todo : null) ?? (privateHint?.action ? privateHint : null) ?? todo ?? privateHint;
+      todo = first(todo, privateHint);
     }
     draw(this.todoHintEl, todo);
+
+    let opentodo: Hint = null;
+    if (settings.opentodoEnabled) {
+      opentodo = !this.plugin.opentodo.configured
+        ? { text: "OpenTodo: enter the server URL and an API token in the Vault Planner settings.", warning: false }
+        : fromSource(
+            this.opentodoSource,
+            { tasks: "OpenTodo tasks", truncated: "", failed: (error) => error },
+            () => void this.refreshOpentodo(true),
+          );
+      // Its blocks need the private calendar (M13 no. 13); with To Do on, To Do's hint names it already.
+      // Set up first: the sign-in must not hide that URL or token are missing.
+      if (!settings.todoEnabled && this.plugin.opentodo.configured) {
+        const calendar: Hint =
+          !todoAuth.configured || !todoAuth.signedIn
+            ? { text: "Personal account not signed in – OpenTodo tasks cannot be dragged into the private calendar.", warning: false, action: signIn }
+            : privateHint;
+        opentodo = first(opentodo, calendar);
+      }
+    }
+    draw(this.opentodoHintEl, opentodo);
 
     const github = this.plugin.github;
     draw(
@@ -929,7 +997,8 @@ export class PlannerView extends ItemView {
     const planner = isPlannerTask(task) ? task : null;
     const todo = isTodoTask(task) ? task : null;
     const github = isGithubTask(task) ? task : null;
-    const vault = isPlannerTask(task) || isTodoTask(task) || isGithubTask(task) ? null : task;
+    const opentodo = isOpentodoTask(task) ? task : null;
+    const vault = isPlannerTask(task) || isTodoTask(task) || isGithubTask(task) || isOpentodoTask(task) ? null : task;
     const othersAssigned = planner?.othersAssigned ?? github?.othersAssigned ?? null;
     const siblings = vault === null || vault.blockId === null ? undefined : byBlock.get(vault.blockId);
     const conflict =
@@ -958,8 +1027,9 @@ export class PlannerView extends ItemView {
       plannerId: planner?.id ?? null,
       todoId: todo?.id ?? null,
       githubId: github?.id ?? null,
+      opentodoId: opentodo?.id ?? null,
       // ponytail: the safe default until the M9.0 report (spec no. 37); then per its answer.
-      checkable: todo === null || !todo.isRecurring,
+      checkable: !(todo?.isRecurring ?? opentodo?.isRecurring ?? false),
       priority: PRIORITY_MARK[task.priority],
       title: cleanTitle(task.description) || task.description,
       meta: task.project === null ? task.customer : `${task.customer} · ${task.project}`,
@@ -974,7 +1044,8 @@ export class PlannerView extends ItemView {
         (vault !== null && this.gate.isPending(rawKey(vault))) ||
         (planner !== null && this.plannerSource.isWriting(planner.id)) ||
         (todo !== null && this.todoSource.isWriting(todo.id)) ||
-        (github !== null && this.githubSource.isWriting(github.id)),
+        (github !== null && this.githubSource.isWriting(github.id)) ||
+        (opentodo !== null && this.opentodoSource.isWriting(opentodo.id)),
     };
   }
 
@@ -994,6 +1065,8 @@ export class PlannerView extends ItemView {
       ...(this.todoSource.snapshot?.tasks ?? []),
       // The snapshot holds the whole project, for the blocks; the list is Daniel's issues only.
       ...(this.githubSource.snapshot?.tasks.filter((task) => task.mine) ?? []),
+      // The same for OpenTodo: completed tasks for the blocks, subtasks and archived projects for nothing.
+      ...(this.opentodoSource.snapshot?.tasks.filter((task) => task.listed) ?? []),
     ];
     const model = buildList(tasks, statusOf, this.options, today);
 
@@ -1014,7 +1087,8 @@ export class PlannerView extends ItemView {
     const sourcesLoading =
       (settings.plannerEnabled && auth.configured && auth.signedIn && loading(this.plannerSource)) ||
       (settings.todoEnabled && todoAuth.configured && todoAuth.signedIn && loading(this.todoSource)) ||
-      (this.readsGithub() && loading(this.githubSource));
+      (this.readsGithub() && loading(this.githubSource)) ||
+      (this.readsOpentodo() && loading(this.opentodoSource));
     const empty = (!index.complete || sourcesLoading) && model.openCount === 0
       ? "Reading tasks…"
       : model.openCount === 0
@@ -1104,6 +1178,7 @@ export class PlannerView extends ItemView {
     el.toggleClass("is-planner", card.plannerId !== null);
     el.toggleClass("is-todo", card.todoId !== null);
     el.toggleClass("is-github", card.githubId !== null);
+    el.toggleClass("is-opentodo", card.opentodoId !== null);
     el.toggleClass("is-pending", card.pending);
     el.toggleClass("is-conflict", card.conflict !== null);
     if (!card.pending && card.conflict === null) {
@@ -1111,6 +1186,7 @@ export class PlannerView extends ItemView {
       if (card.plannerId !== null) el.dataset.plannerId = card.plannerId;
       else if (card.todoId !== null) el.dataset.todoId = card.todoId;
       else if (card.githubId !== null) el.dataset.githubId = card.githubId;
+      else if (card.opentodoId !== null) el.dataset.opentodoId = card.opentodoId;
       else {
         el.dataset.path = card.path;
         el.dataset.raw = card.raw;
@@ -1129,15 +1205,24 @@ export class PlannerView extends ItemView {
         if (isPlannerTask(task)) this.completePlanner(task.id, check);
         else if (isTodoTask(task)) this.completeTodo(task.id, check);
         else if (isGithubTask(task)) this.completeGithub(task.id, check);
+        else if (isOpentodoTask(task)) this.completeOpentodo(task.id, check);
         else void this.complete(task, check);
       });
     } else {
       // Where the checkbox would be, the same size: says why there is none (spec no. 30, 37).
-      const label = "Recurring – tick it off in To Do";
+      const label = `Recurring – tick it off in ${isOpentodoTask(task) ? "OpenTodo" : "To Do"}`;
       setIcon(el.createSpan({ cls: "vp-check-spacer", attr: { title: label, "aria-label": label, role: "img" } }), "repeat");
     }
 
-    const opens = isPlannerTask(task) ? "Open in Planner" : isTodoTask(task) ? "Open in To Do" : isGithubTask(task) ? "Open in GitHub" : "Open";
+    const opens = isPlannerTask(task)
+      ? "Open in Planner"
+      : isTodoTask(task)
+        ? "Open in To Do"
+        : isGithubTask(task)
+          ? "Open in GitHub"
+          : isOpentodoTask(task)
+            ? "Open in OpenTodo"
+            : "Open";
     const body = el.createDiv({ cls: "vp-card-body", attr: { role: "button", tabindex: "0", title: opens } });
     const title = body.createDiv({ cls: "vp-title" });
     if (card.priority !== null) {
@@ -1232,6 +1317,16 @@ export class PlannerView extends ItemView {
         if (task === undefined) return snapshot.truncated || snapshot.droppedCount > 0 ? "pending" : "missing";
         return isOpen(task) ? "open" : "done";
       }
+      const opentodoId = opentodoIdOf(blockId);
+      if (opentodoId !== null) {
+        const snapshot = this.opentodoSource.snapshot;
+        // Switched off or not read yet: say nothing rather than "Task not found" (M13 no. 25).
+        if (snapshot === null) return "pending";
+        const task = this.opentodoSource.task(opentodoId);
+        // Every task but the deleted is read: absent means deleted — unless entries were unreadable.
+        if (task === undefined) return snapshot.droppedCount > 0 ? "pending" : "missing";
+        return isOpen(task) ? "open" : "done";
+      }
       const tasks = byBlock.get(blockId);
       if (tasks === undefined) return complete ? "missing" : "pending";
       if (tasks.length > 1) return "conflict";
@@ -1296,6 +1391,7 @@ export class PlannerView extends ItemView {
     const when = start !== null && end !== null && !arg.event.allDay ? formatSlot(start, end) : "all day";
     const todoId = typeof props.blockId === "string" ? todoIdOf(props.blockId) : null;
     const githubId = typeof props.blockId === "string" ? githubIdOf(props.blockId) : null;
+    const opentodoId = typeof props.blockId === "string" ? opentodoIdOf(props.blockId) : null;
     const hint =
       props.state === "missing"
         ? "\nTask not found"
@@ -1305,7 +1401,9 @@ export class PlannerView extends ItemView {
             ? "\nTask completed or no longer in To Do"
             : githubId !== null && props.state === "done"
               ? "\nTask completed or no longer in GitHub"
-              : "";
+              : opentodoId !== null && props.state === "done"
+                ? "\nTask completed or no longer in OpenTodo"
+                : "";
     const side = props.calendar === "private" ? "\nPrivate calendar" : "";
     arg.el.setAttribute("title", `${arg.event.title}\n${when}${side}${hint}`);
 
@@ -1329,6 +1427,9 @@ export class PlannerView extends ItemView {
         menu.addSeparator();
       } else if (githubIssue !== undefined) {
         menu.addItem((item) => item.setTitle("Open in GitHub").setIcon("external-link").onClick(() => this.openGithub(githubIssue)));
+        menu.addSeparator();
+      } else if (opentodoId !== null) {
+        menu.addItem((item) => item.setTitle("Open in OpenTodo").setIcon("external-link").onClick(() => this.openOpentodo(opentodoId)));
         menu.addSeparator();
       } else if (tasks !== undefined && tasks.length === 1) {
         const task = tasks[0];
@@ -1365,6 +1466,7 @@ export class PlannerView extends ItemView {
       plannerId?: unknown;
       todoId?: unknown;
       githubId?: unknown;
+      opentodoId?: unknown;
     };
     arg.revert();
     if (start === null || end === null || arg.event.allDay) return;
@@ -1378,6 +1480,15 @@ export class PlannerView extends ItemView {
         return;
       }
       void this.bookTodo(todoId, start, end);
+      return;
+    }
+    const opentodoId = opentodoIdFrom(props);
+    if (opentodoId !== null) {
+      if (!this.privateReady) {
+        new Notice("The private calendar is not ready yet – please wait a moment.");
+        return;
+      }
+      void this.bookOpentodo(opentodoId, start, end);
       return;
     }
     if (!this.ready) {
@@ -1520,7 +1631,15 @@ export class PlannerView extends ItemView {
     if (isPlannerTask(task)) this.openPlanner(task.id);
     else if (isTodoTask(task)) this.openTodo(task.id);
     else if (isGithubTask(task)) this.openGithub(task);
+    else if (isOpentodoTask(task)) this.openOpentodo(task.id);
     else void this.openTask(task);
+  }
+
+  /** A click, never a timer, opens the browser (Invariant 6) — at the server of the settings. */
+  private openOpentodo(taskId: string): void {
+    const server = this.plugin.opentodo.server;
+    if (server === null) new Notice("OpenTodo: enter the server URL in the Vault Planner settings.");
+    else window.open(taskWebUrl(server, taskId));
   }
 
   /** A click, never a timer, opens the browser (Invariant 6) — and only at github.com. */
@@ -1556,6 +1675,34 @@ export class PlannerView extends ItemView {
       await this.plugin.todoGraph.createBlock({
         subject: eventSubject(task.description),
         body: todoEventBody(task, todoWebUrl(task.id)),
+        start,
+        end,
+        link: key,
+      });
+      new Notice(`Event created in the private calendar: ${formatSlot(start, end)}.`);
+    } catch (error) {
+      new Notice(getPersonalErrorMessage(error));
+    } finally {
+      this.gate.releaseAfterNextRead(key);
+      void this.refresh(true);
+    }
+  }
+
+  /** Like bookTodo (M13 no. 12): the private calendar, the OpenTodo link, nothing written to the vault or to OpenTodo. */
+  private async bookOpentodo(taskId: string, start: Date, end: Date): Promise<void> {
+    const task = this.opentodoSource.task(taskId);
+    const server = this.plugin.opentodo.server;
+    if (task === undefined || !isOpen(task) || server === null) {
+      new Notice("The OpenTodo task is no longer open – please check the list.");
+      return;
+    }
+    const key = opentodoKey(task.id);
+    this.gate.hold(key);
+    this.renderList();
+    try {
+      await this.plugin.todoGraph.createBlock({
+        subject: eventSubject(task.description),
+        body: opentodoEventBody(task, taskWebUrl(server, task.id)),
         start,
         end,
         link: key,
@@ -1784,6 +1931,64 @@ export class PlannerView extends ItemView {
       },
       run,
     ).open();
+  }
+
+  /**
+   * The one OpenTodo write (M13, Invariant 10): complete the task, on a click. A task in a project
+   * asks first when the project has other members — read now, never on a tick (decision 10); an
+   * unreadable member list asks too. The Inbox never asks.
+   */
+  private completeOpentodo(taskId: string, box: HTMLInputElement): void {
+    const task = this.opentodoSource.task(taskId);
+    // The card is rebuilt as "Saving…" and then disappears; the tick itself is not the state.
+    box.checked = false;
+    if (task === undefined || !isOpen(task) || this.opentodoSource.isWriting(taskId)) {
+      new Notice("The OpenTodo task is no longer open – please check the list.");
+      return;
+    }
+    const run = (): void => {
+      // A dialog can outlive a read that shows the task completed: a second PATCH would complete it again.
+      const current = this.opentodoSource.task(taskId);
+      if (current === undefined || !isOpen(current)) {
+        new Notice("The OpenTodo task is no longer open – please check the list.");
+        return;
+      }
+      void this.writeRemote(
+        { source: this.opentodoSource, describe: getOpentodoErrorMessage, reread: () => this.refreshOpentodo(true) },
+        current,
+        () => this.plugin.opentodo.completeTask(current.id),
+        `“${current.description}” completed in OpenTodo.`,
+      );
+    };
+    if (task.projectId === null) {
+      run();
+      return;
+    }
+    // No second dialog from a second tick while the members are read.
+    box.disabled = true;
+    void this.plugin.opentodo.isProjectShared(task.projectId).then(
+      (shared) => shared,
+      () => null,
+    ).then((shared) => {
+      box.disabled = false;
+      if (shared === false) {
+        run();
+        return;
+      }
+      new ConfirmModal(
+        this.app,
+        {
+          title: "Complete task?",
+          message:
+            shared === null
+              ? `For “${task.description}” it was not readable whether its project is shared. Completing it completes it in OpenTodo for everyone in the project.`
+              : `“${task.description}” is in a shared project. Completing it completes the task in OpenTodo for everyone in the project.`,
+          confirm: "Complete",
+          warning: false,
+        },
+        run,
+      ).open();
+    });
   }
 
   /** In a NEW tab — the planner itself must never be replaced by the note. */

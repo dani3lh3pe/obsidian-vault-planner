@@ -5,7 +5,7 @@ right. Drag a task into a free slot, and a focus block appears in Outlook.
 
 ![Tasks from Obsidian, Microsoft Planner, Microsoft To Do and a GitHub Project in one list, dragged into the Outlook calendar as focus blocks](docs/overview.svg)
 
-**Four task sources in one list:**
+**Five task sources in one list:**
 
 - <img src="docs/icons/obsidian.svg" width="16" height="16" alt=""> **Obsidian** — the open tasks from your notes, in the format of the Tasks plugin.
 - <img src="docs/icons/microsoft-planner.svg" width="16" height="16" alt=""> **Microsoft Planner** — the tasks assigned to you (work account), with plan and bucket. Complete
@@ -14,12 +14,14 @@ right. Drag a task into a free slot, and a focus block appears in Outlook.
   private Outlook calendar, which the grid shows next to the work calendar.
 - <img src="docs/icons/github.svg" width="16" height="16" alt=""> **GitHub Project** — the open issues of one GitHub organisation project assigned to you, dated by
   its `Fällig` field or its `Woche` iteration. Tick one off to close it.
+- **OpenTodo** — the open tasks of your self-hosted [OpenTodo](https://github.com/OpenTodoApp/OpenTodo)
+  server. Their blocks go into your private calendar, like To Do's.
 
-Planner, To Do and GitHub are optional, each behind its own switch.
+Planner, To Do, GitHub and OpenTodo are optional, each behind its own switch.
 
 The plan lives **only in Outlook**. For an Obsidian task the plugin writes a block id
-(`^t-3f9a1c`) to the task line once, so the event can find its task again; Planner, To Do and
-GitHub tasks are linked by their id. Whether a task is planned is read live from the calendar, also after you
+(`^t-3f9a1c`) to the task line once, so the event can find its task again; Planner, To Do, GitHub
+and OpenTodo tasks are linked by their id. Whether a task is planned is read live from the calendar, also after you
 have moved or deleted a block in Outlook.
 
 ## Setup
@@ -128,22 +130,29 @@ offer no customer. A change relabels the open planner at once. A folder that was
 The token is stored on this device only (Obsidian's secret storage), never in `data.json`; paste it
 once on every computer. Only organisation projects are supported, one at a time.
 
-### 8. OpenTodo (optional, in progress: M13)
+### 8. OpenTodo (optional)
 
 For a self-hosted [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) server reachable over https,
 e.g. in your tailnet through `tailscale serve`.
 
-1. In OpenTodo, **Settings → Integrations → API tokens → New token**, access **Agent**, named e.g.
-   "Vault Planner". An agent token can complete tasks but not delete them or change settings;
+1. In OpenTodo, **Settings → Integrations → API tokens → New token**, access **Assistant** (the API
+   calls it `agent`), named e.g. "Vault Planner", for all workspaces (a token limited to some cannot
+   read who you are, and the list stays empty). Not **Full access**, although the dialog suggests
+   it "for the Obsidian plugin": that hint means OpenTodo's own plugin. An Assistant token can
+   complete tasks but not delete them or change settings;
    OpenTodo's history shows its changes as "AI assistant (Vault Planner)". For it to write, both
    "Assistants may make changes" (server owner) and "Changes to my tasks" (your account) must be on.
-2. In the plugin, under **OpenTodo**, enter the server's address (`https://<host>[:<port>]`, no
-   path) and paste the token. Each is saved when you leave its field.
-3. For now (M13.0) only the command **M13.0 probe: check OpenTodo** reads with them: it reports
-   whether the server is reachable from this computer and opens the first task in OpenTodo. Copy
-   its report into the chat.
+2. In the plugin, under **OpenTodo**, switch on "OpenTodo", enter the server's address
+   (`https://<host>[:<port>]`, no path) and paste the token. Each is saved when you leave its field.
+3. Sign in the personal account (Setup step 5): OpenTodo's blocks go into the private calendar. The
+   "To Do (personal)" switch may stay off.
+4. Keep OpenTodo's own calendar sync to Outlook off while you use this, or every planned task shows
+   twice in Outlook.
 
-The token is stored on this device only, never in `data.json`; paste it once on every computer.
+The token is stored on this device only, never in `data.json`; paste it once on every computer. A
+project you keep away from assistants in OpenTodo is presumably not visible to the token either, so
+its tasks are not listed. The command **M13.0 probe: check OpenTodo** reports whether the server is
+reachable from this computer, and with which scope.
 
 ## Usage
 
@@ -164,7 +173,7 @@ The token is stored on this device only, never in `data.json`; paste it once on 
   Search, the customer filter and "unplanned only" sit above the list. A click opens the task in a
   new tab.
 - **Colours:** card and block of a vault task have the accent colour; for Planner tasks they are
-  green, for To Do turquoise, for GitHub graphite. Your own blocks are filled. Other events are lightly tinted in the colour of their first
+  green, for To Do turquoise, for GitHub graphite, for OpenTodo amber. Your own blocks are filled. Other events are lightly tinted in the colour of their first
   Outlook category, blue without a category, and hatched when they are "tentative".
 - **View:** the buttons above the calendar on the right switch between 1, 2, 3 or 4 work days, the
   work week and the full week with the weekend. In the day views the arrows page by as many work
@@ -177,8 +186,8 @@ The token is stored on this device only, never in `data.json`; paste it once on 
 - **Plan:** drag a card into the calendar. A block is one hour long; dragging its edge changes the
   length. The card shows "Saving…" until the event appears in the calendar.
 - **Move or resize:** drag the block in the calendar, or drag its edge.
-- **Delete a block:** right-click the block → "Delete block…". For a Planner, To Do or GitHub
-  block the same menu also opens the task in Planner, To Do or on GitHub.
+- **Delete a block:** right-click the block → "Delete block…". For a Planner, To Do, GitHub or
+  OpenTodo block the same menu also opens the task there.
 - **Complete:** the checkbox on the card (through the Tasks plugin). The blocks stay in Outlook;
   booked time is history.
 - **Past:** a task whose blocks are all over shows "past: …", counts as unplanned again and stands
@@ -193,8 +202,8 @@ The token is stored on this device only, never in `data.json`; paste it once on 
   and "Deferred" are listed under "Waiting for". A click opens the task in To Do, the checkbox
   completes it there. In a shared list a dialog asks first. Recurring tasks have no checkbox for
   now; tick them off in To Do.
-- **Private calendar:** with "To Do (personal)" the grid also shows the events of your private
-  calendar, grey with a lock. A dragged To Do card always lands in the **private** calendar,
+- **Private calendar:** with "To Do (personal)" or "OpenTodo" the grid also shows the events of your
+  private calendar, grey with a lock. A dragged To Do or OpenTodo card always lands in the **private** calendar,
   wherever in the grid you drop it; vault, Planner and GitHub tasks always in the work calendar. You move,
   resize and delete private blocks like the others. Once the task is ticked off, its block turns
   pale with a check mark.
@@ -204,6 +213,14 @@ The token is stored on this device only, never in `data.json`; paste it once on 
   date is `Fällig`, otherwise the last day of the `Woche` iteration. A click opens the issue, the
   checkbox closes it on GitHub; if it is also assigned to others, a dialog asks first. Blocks go to
   the work calendar. GitHub is read every minute and on returning to the view (at most every 30 s).
+- **OpenTodo tasks** (switch "OpenTodo") are listed in amber under the customer "OpenTodo", with the
+  project as the project, or "Inbox". Only tasks assigned to you or to nobody; subtasks and tasks of
+  archived projects are left out. The date
+  is the due date (its time is ignored); priority 1 counts as high, 2 as medium, 3 as low. A click
+  opens the task in OpenTodo's web app, the checkbox completes it there. In a project with other
+  members a dialog asks first. Recurring tasks have no checkbox; tick them off in OpenTodo. Without
+  the signed-in personal account the cards are listed but cannot be dragged. OpenTodo is read every
+  minute and on returning to the view (at most every 30 s).
 
 ## What the plugin writes to the vault
 
@@ -216,8 +233,8 @@ Exactly three things, and only when you trigger them:
 3. **New task:** the form inserts `- [ ] <name> ➕ <today> ^t-xxxxxx`, plus one indented bullet per
    info line, into the note you chose — never into a new file.
 
-Nothing else: no `⏳`, no date, no event id, no writing in the background. Booking a Planner, To Do
-or GitHub task writes nothing to the vault.
+Nothing else: no `⏳`, no date, no event id, no writing in the background. Booking a Planner, To Do,
+GitHub or OpenTodo task writes nothing to the vault.
 
 ## What the plugin writes to To Do
 
@@ -228,6 +245,11 @@ move to another list.
 
 Exactly one thing, and only when you trigger it: closing an issue as completed. The project's
 "Item closed" workflow then sets its Status to Done. No other field, no new issue, no comment.
+
+## What the plugin writes to OpenTodo
+
+Exactly one thing, and only when you trigger it: completing a task. No date, project or title, no
+new task, nothing deleted. OpenTodo's history shows the change as "AI assistant (*token name*)".
 
 ## What the plugin writes to Planner
 
@@ -260,6 +282,13 @@ again instead of overwriting the change.
 | "The GitHub token lacks access …" | The token lacks the Projects permission | Setup step 7, item 1 |
 | "GitHub project not found, or the token cannot see it" | Wrong URL, or the organisation does not let fine-grained tokens see its projects | Check the URL; else use a classic token (Setup step 7) |
 | "GitHub's rate limit is reached" | Too many GitHub requests from your account within the hour | Nothing; the next read tries again |
+| "OpenTodo: enter the server URL and an API token …" | The switch is on, but the URL is missing or not `https://host[:port]`, or no token is stored | Setup step 8 |
+| "No connection to the OpenTodo server – is Tailscale connected?" | This computer cannot reach the server | Connect Tailscale, then "Retry" |
+| "OpenTodo token invalid or revoked" | The token was revoked or mistyped | Create a new one and paste it in the settings |
+| "The OpenTodo token may not do this – it must be an "Assistant" token" | The token is a Read only token | Create an Assistant token (Setup step 8) |
+| "Assistant changes are off in OpenTodo" | "Assistants may make changes" or "Changes to my tasks" is off | Turn both on in OpenTodo |
+| "The OpenTodo token is limited to some workspaces" | The token was created for chosen workspaces only | Create one for all workspaces (Setup step 8) |
+| "No OpenTodo server at this address" | The URL points to another web server | Check the server URL |
 | "Duplicate block id" on a card | A line with `^t-…` was copied | Remove the block id from the copy |
 | Dashed block with "Task not found" | The task line with this block id no longer exists | Delete the block with a right-click, or restore the id |
 

@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { mapGithubItems } from "./github";
-import { blocksByTask, fetchRange, githubIdOf, linkKey, parseTaskLink, plannerIdOf, plannerKey, planStatus, statusWindow, todoIdOf } from "./schedule";
+import { mapOpentodoTasks } from "./opentodo";
+import {
+  blocksByTask,
+  fetchRange,
+  githubIdOf,
+  linkKey,
+  opentodoIdOf,
+  parseTaskLink,
+  plannerIdOf,
+  plannerKey,
+  planStatus,
+  statusWindow,
+  todoIdOf,
+} from "./schedule";
 import { mapPlannerTasks } from "./planner";
 import { mapTodoTasks } from "./todo";
 import type { CalendarEvent } from "./types";
@@ -53,6 +66,16 @@ describe("parseTaskLink", () => {
     expect(githubIdOf("github:I_kw1")).toBe("I_kw1");
     expect([githubIdOf("todo:T1"), githubIdOf("planner:T1"), githubIdOf("t-abc123")]).toEqual([null, null, null]);
     expect([todoIdOf("github:I_kw1"), plannerIdOf("github:I_kw1")]).toEqual([null, null]);
+  });
+
+  it("gives an OpenTodo task its own vault-independent key by id (M13)", () => {
+    const data = { id: "o-1", title: "T", projectId: null, parentId: null, assigneeId: null, completedAt: null, deleted: false, recurring: false, due: null, priority: 4 };
+    const [task] = mapOpentodoTasks([data], [], "me");
+    expect(linkKey(task)).toBe("opentodo:o-1");
+    expect(parseTaskLink("opentodo:o-1", "test-vault")).toBe("opentodo:o-1");
+    expect(parseTaskLink("opentodo:", "Vault")).toBeNull();
+    expect(opentodoIdOf("opentodo:o-1")).toBe("o-1");
+    expect([opentodoIdOf("todo:T1"), todoIdOf("opentodo:o-1"), githubIdOf("opentodo:o-1"), plannerIdOf("opentodo:o-1")]).toEqual([null, null, null, null]);
   });
 
   it("carries a Planner task's key through the same link, apart from every block id", () => {

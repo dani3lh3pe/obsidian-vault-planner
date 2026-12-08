@@ -36,11 +36,13 @@ interface Settings extends CustomerFolders {
   /** The GitHub Project (M12). Its token lives in secretStorage, never here. */
   githubEnabled: boolean;
   githubProjectUrl: string;
-  /** The OpenTodo server (M13), `https://host[:port]`. Its token lives in secretStorage, never here. */
+  /** OpenTodo (M13). Its token lives in secretStorage, never here. */
+  opentodoEnabled: boolean;
+  /** The OpenTodo server, `https://host[:port]`. */
   opentodoUrl: string;
 }
 
-export type ChangeReason = "index" | "auth" | "settings" | "todo" | "github";
+export type ChangeReason = "index" | "auth" | "settings" | "todo" | "github" | "opentodo";
 
 export default class VaultPlannerPlugin extends Plugin {
   settings: Settings = {
@@ -50,6 +52,7 @@ export default class VaultPlannerPlugin extends Plugin {
     todoEnabled: false,
     githubEnabled: false,
     githubProjectUrl: "",
+    opentodoEnabled: false,
     opentodoUrl: "",
     customerFolder: null,
     ownFolder: null,
@@ -171,6 +174,7 @@ export default class VaultPlannerPlugin extends Plugin {
       todoEnabled: record.todoEnabled === true,
       githubEnabled: record.githubEnabled === true,
       githubProjectUrl: typeof record.githubProjectUrl === "string" ? record.githubProjectUrl : "",
+      opentodoEnabled: record.opentodoEnabled === true,
       opentodoUrl: typeof record.opentodoUrl === "string" ? record.opentodoUrl : "",
       // "" is "(none)" too: the dropdown's own value for it, so it must not come back as a folder.
       customerFolder: typeof record.customerFolder === "string" && record.customerFolder !== "" ? record.customerFolder : null,
@@ -253,7 +257,7 @@ class VaultPlannerSettingTab extends PluginSettingTab {
       .setDesc(
         "Shows the tasks from your personal Microsoft To Do and your private calendar. Requires the app " +
           "registration to be open to personal accounts (README, Setup step 5). Switching it off hides both " +
-          "but does not sign the personal account out.",
+          "(the private calendar stays while OpenTodo is on) but does not sign the personal account out.",
       )
       .addToggle((toggle) =>
         toggle.setValue(plugin.settings.todoEnabled).onChange(async (value) => {
@@ -346,13 +350,23 @@ class VaultPlannerSettingTab extends PluginSettingTab {
     );
   }
 
-  /**
-   * OpenTodo (M13): server URL and agent token, taken on commit like GitHub's. M13.0 has no switch
-   * yet: only the probe command reads with them; the switch comes with the cards (M13.1).
-   */
+  /** OpenTodo (M13): the switch, the server URL, the agent token, taken on commit like GitHub's. */
   private addOpentodoRows(containerEl: HTMLElement): void {
     const { plugin } = this;
     new Setting(containerEl).setName("OpenTodo").setHeading();
+    new Setting(containerEl)
+      .setName("OpenTodo")
+      .setDesc(
+        "Shows the open tasks of your OpenTodo server; dragging one books a block in the private calendar, ticking one off " +
+          "completes it. Needs the server URL and an Assistant token (README, Setup step 8).",
+      )
+      .addToggle((toggle) =>
+        toggle.setValue(plugin.settings.opentodoEnabled).onChange(async (value) => {
+          plugin.settings.opentodoEnabled = value;
+          await plugin.saveSettings();
+          plugin.emit("opentodo");
+        }),
+      );
 
     const urlDesc = (value: string): string =>
       value === "" || parseServerUrl(value) !== null
@@ -368,12 +382,12 @@ class VaultPlannerSettingTab extends PluginSettingTab {
         url.setDesc(urlDesc(value));
         if (value === plugin.settings.opentodoUrl) return;
         plugin.settings.opentodoUrl = value;
-        void plugin.saveSettings();
+        void plugin.saveSettings().then(() => plugin.emit("opentodo"));
       });
     });
 
     const tokenDesc = (): string => (plugin.opentodo.token === null ? "Not set." : "Stored on this device.");
-    const token = new Setting(containerEl).setName("API token (agent)").setDesc(tokenDesc());
+    const token = new Setting(containerEl).setName("API token (Assistant)").setDesc(tokenDesc());
     token.addText((text) => {
       // Always empty: a pre-filled field would take a pasted token as an addition to the old one.
       text.inputEl.type = "password";
@@ -383,12 +397,14 @@ class VaultPlannerSettingTab extends PluginSettingTab {
         plugin.opentodo.token = text.getValue();
         text.setValue("");
         token.setDesc(tokenDesc());
+        plugin.emit("opentodo");
       });
     });
     token.addButton((button) =>
       button.setButtonText("Remove").onClick(() => {
         plugin.opentodo.token = "";
         token.setDesc(tokenDesc());
+        plugin.emit("opentodo");
       }),
     );
   }

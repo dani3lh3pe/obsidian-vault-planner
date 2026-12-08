@@ -1,5 +1,6 @@
 import { URGENT_WITHIN_DAYS } from "../config";
 import { isGithubTask } from "./github";
+import { isOpentodoTask } from "./opentodo";
 import { isPlannerTask } from "./planner";
 import { isTodoTask } from "./todo";
 import { addDays } from "./time";
@@ -53,11 +54,12 @@ const PRIORITY_RANK: Record<Priority, number> = { highest: 0, high: 1, medium: 2
 
 const statusRank = (task: AnyTask): number => (task.status === "/" ? 0 : 1);
 
-/** Where a task lives, for the last tie: file and line, or the Planner, To Do or GitHub id. */
+/** Where a task lives, for the last tie: file and line, or the Planner, To Do, GitHub or OpenTodo id. */
 const origin = (task: AnyTask): { path: string; line: number } => {
   if (isPlannerTask(task)) return { path: `planner:${task.id}`, line: 0 };
   if (isTodoTask(task)) return { path: `todo:${task.id}`, line: 0 };
   if (isGithubTask(task)) return { path: `github:${task.id}`, line: 0 };
+  if (isOpentodoTask(task)) return { path: `opentodo:${task.id}`, line: 0 };
   return task;
 };
 
