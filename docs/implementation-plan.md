@@ -1381,6 +1381,89 @@ settings instead of a button (Obsidian has no public API to open a settings tab)
 | Switch off | GitHub cards and hints disappear, GitHub blocks show no state |
 | Light and dark theme, and the drag preview | Graphite is readable with white text and stands apart from vault cards |
 
+## M13 — OpenTodo as a fourth remote source (M13.0 built as code)
+
+**Status:** grilling and spec finished (2026-12-08, spec in `.scratch/m13-opentodo/spec.md`, not
+versioned). **M13.0 built as code (2026-12-08):** the settings section "OpenTodo" (server URL,
+agent token; no switch yet), the client `src/opentodo.ts` as the one door, the list filter and the
+error texts in `src/lib/opentodo.ts`, and the temporary command "M13.0 probe: check OpenTodo". It
+only reads, reports scope, writes allowed and counts, and opens the first listed task by
+`?task=<id>`. **Verified on the server host (2026-12-08)** with the plugin's own read and filter
+logic against the live server (`http://127.0.0.1:3080`; the host does not resolve its own tailnet
+name): the agent token reports `scope: agent`, 89 tasks, 39 listed (9 recurring, 30 in the Inbox),
+401 without a token and 404 for an unknown path classified as decided. Not verified: the tailnet
+address from Obsidian on Windows and `?task=<id>` — the M13.0 rows below.
+
+**Verification M13.0** (manual, Windows):
+
+| Action | What it proves |
+| --- | --- |
+| Enter the server URL with a trailing `/` and leave the field | The `/` is gone; an `http://` or a path is flagged under the field |
+| Paste the agent token, leave the field | "Stored on this device.", the field is empty again |
+| Run "M13.0 probe: check OpenTodo" | "Reachable: yes. Token scope: agent. Writes allowed: true." and the counts: `requestUrl` reaches the tailnet address on its port |
+| "Open first task in OpenTodo" | The browser opens that task, not only the start page: `?task=<id>` works |
+| Disconnect Tailscale, run the probe again | "Reachable: NO. No connection to the OpenTodo server – is Tailscale connected?" with the raw `net::` message |
+| "Remove" next to the token, run the probe | The notice asks for URL and token first |
+
+**Trigger (2026-12-07):** a self-hosted OpenTodo (1.16) runs on Daniel's home server, reachable
+in his tailnet through `tailscale serve` over https. Its REST API (`/api/v1`, OpenAPI at
+`/api/v1/openapi.json`, bearer tokens with the scopes `full`, `read`, `agent`, `admin`) was read on
+2026-12-07: `GET /api/v1/tasks` returns every task including completed ones (no server-side
+filter for open ones), `PATCH /api/v1/tasks/{id}` with `completed_at` completes. On a recurring
+task the same id stays open and its `due` moves to the next occurrence. There is no `If-Match` on
+completion and no `updated_at`. `due` is a floating date with an optional time.
+
+**Decided with Daniel (2026-12-08):**
+
+- An additional source with its own switch, off by default; Microsoft To Do (M9) stays unchanged.
+- The list shows every open task without a parent (`parent_id` null); subtasks are left out.
+- Blocks go to the private calendar, as To Do's do (needs the personal account).
+- **One write, only on a click:** ticking off (`completed_at`). Nothing else: no date, project or
+  title change, no creating. **Invariant change:** a new Invariant 10.
+- The token is an `agent` token, pasted into the settings, in `app.secretStorage` under its own
+  name (Invariant 6). It can complete but cannot delete foreign tasks or change settings; the
+  price is that OpenTodo's history labels the change "AI assistant (`<token name>`)" and that
+  "Assistants may make changes" must be on.
+- The server URL is a setting in `data.json` (https only; no host name in the repo). **Invariant
+  change:** the host becomes the fourth allowed one (Invariant 5). Unreachable (laptop not in the
+  tailnet, server down) → a hint above the list, the last cards stay, the rest keeps running,
+  no retry.
+- Blocks are linked by `opentodo:<taskId>`. A recurring task gets no checkbox but a repeat icon
+  and is ticked off in OpenTodo, as To Do's are (M9). Accepted: its block keeps reading "open"
+  after the series moves on, because the id stays the same.
+- The list date is `due.date`; the time is ignored. `deadline`, `start`/someday, `sector` and
+  `blocked_by` are not read (none is in use on 2026-12-07); "Waiting for" stays empty for
+  OpenTodo.
+- The card: title, the project name as the project (no project → "Inbox"), one fixed colour of its
+  own instead of OpenTodo's project colours, priority 1/2/3 → high/medium/low, 4 → none. The
+  customer filter gets "OpenTodo".
+- A click on a card opens `<url>/?task=<id>` (derived from the web app's code, not verified); a
+  block's menu gets "Open in OpenTodo".
+- Read on its own 60 s tick and on return to the view, completed tasks included so a block can
+  show "completed". Own hints: no token or URL, 401, 403 `insufficient_scope` (not an agent token),
+  403 `writes_disabled_by_owner`/`_by_user` (an assistant switch is off; corrected in review),
+  unreachable ("Tailscale connected?"), 429 (the next tick tries again). A failed tick-off leaves the card open; the next read releases its mark.
+- Ticking off a task in a shared project asks first, in a dialog naming the task (Daniel is about
+  to share a project). OpenTodo's project carries no "shared" flag, so the click reads
+  `GET /api/v1/projects/{id}/members` for that one project (an `agent` token may, checked
+  2026-12-08): more than one member → the dialog; no project (Inbox) → no dialog; the members read
+  fails → the dialog anyway. Rejected: reading every project's members on each tick.
+- The token field works like GitHub's (M12): starts empty, "Stored on this device." / "Not set.",
+  "Remove", no test button; a changed URL or token drops the old cards and reads at once.
+- Personal account not signed in: OpenTodo cards stay visible but cannot be dragged, with the
+  known "Personal account not signed in" hint; ticking off still works (it does not go through
+  Microsoft).
+- OpenTodo's own calendar sync stays off while M13 is in use, or tasks show twice in Outlook (its
+  event and the plugin's block). A sentence in the README, no code.
+- Block subject the title; body "Focus block from Obsidian", "OpenTodo: `<project or Inbox>`", the
+  task URL. Block states as Planner's and GitHub's ("Task completed or no longer in OpenTodo",
+  "Task not found"). Colour amber, `oklch(0.55 0.13 60)`. Write-mark etag `completed_at` plus
+  `due.date`. URL: trailing `/` stripped, anything but `https://host[:port]` flagged. Projects kept
+  away from assistants: no hint, a README sentence. Tasks of archived projects left out.
+- **M13.0:** before the cards are built, one read on Windows with token and URL pasted: proves that
+  `requestUrl` reaches the tailnet https address on its port, and whether `?task=<id>` opens the
+  task.
+
 ## M5 — Go-live in the real vault
 
 **Moved up (with Daniel, 2026-09-30):** The plugin has been running in the real vault since 2026-09-29, before the
@@ -1532,6 +1615,10 @@ a meeting, so the skill needs neither the vault nor the plugin.
 
 ## Open, not blocking
 
+- OpenTodo (M13): a recurring task keeps its id when the series moves on, so its block keeps
+  reading "open". A link with the occurrence date (`opentodo:<id>@<due>`) would let the block show
+  "completed" and the card turn unplanned again, at the price of logic of its own in
+  `schedule.ts`. Only if the recurring OpenTodo tasks get planned often.
 - `urgentDays` is 7 (web app) instead of 3 (draft). Check after the first week.
 - Should the plugin flag lines in which emoji fields sit in the middle of the description? Only
   if the cleanup from M5.1 is not enough.

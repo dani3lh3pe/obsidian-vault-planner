@@ -1,7 +1,8 @@
 /**
  * Everything the plugin does not ask the user for. One user, one vault: constants, not settings.
  * The only settings (see main.ts) are the tenant and client id, which must not live in git, the
- * Planner switch, the To Do switch (M9) and the GitHub Project switch and URL (M12).
+ * Planner switch, the To Do switch (M9), the GitHub Project switch and URL (M12) and the OpenTodo
+ * server URL (M13).
  */
 
 /**
@@ -90,6 +91,11 @@ export const MAX_GITHUB_PAGES = 10;
  */
 export const GITHUB_FIELDS = { status: "Status", due: "Fällig", week: "Woche" } as const;
 export const GITHUB_STATUS = { inProgress: "In Progress", blocked: "Blocked", done: "Done" } as const;
+/**
+ * OpenTodo (M13): its REST API below the server URL from the settings. That host is the fourth one
+ * the plugin talks to (Invariant 5), and the only one that is a setting: no host name in the repo.
+ */
+export const OPENTODO_API_PATH = "/api/v1";
 /** `requestUrl` has no timeout of its own. */
 export const REQUEST_TIMEOUT_MS = 30_000;
 /** Renew the access token this long before it expires. */
@@ -128,6 +134,8 @@ export const SECRET_TODO_REFRESH_TOKEN = "vault-planner-todo-refresh-token";
 export const LOCAL_TODO_ACCOUNT_KEY = "vault-planner-todo-account";
 /** The GitHub token (M12), pasted in the settings. Per device, like the refresh tokens. */
 export const SECRET_GITHUB_TOKEN = "vault-planner-github-token";
+/** The OpenTodo agent token (M13), pasted in the settings. Per device. */
+export const SECRET_OPENTODO_TOKEN = "vault-planner-opentodo-token";
 /** The calendar view last chosen in the toolbar ("workWeek", "days3", …). */
 export const CALENDAR_VIEW_KEY = "vault-planner-calendar-view";
 

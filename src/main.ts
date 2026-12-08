@@ -15,6 +15,9 @@ import { GithubClient } from "./github";
 import { Graph } from "./graph";
 import { getErrorMessage, getPersonalErrorMessage } from "./lib/errors";
 import { parseProjectUrl } from "./lib/github";
+import { parseServerUrl } from "./lib/opentodo";
+import { OpentodoClient } from "./opentodo";
+import { OpentodoProbeModal } from "./opentodoProbe";
 import type { CustomerFolders } from "./lib/types";
 import { ProbeModal } from "./probe";
 import { TaskIndex } from "./vault";
@@ -33,6 +36,8 @@ interface Settings extends CustomerFolders {
   /** The GitHub Project (M12). Its token lives in secretStorage, never here. */
   githubEnabled: boolean;
   githubProjectUrl: string;
+  /** The OpenTodo server (M13), `https://host[:port]`. Its token lives in secretStorage, never here. */
+  opentodoUrl: string;
 }
 
 export type ChangeReason = "index" | "auth" | "settings" | "todo" | "github";
@@ -45,6 +50,7 @@ export default class VaultPlannerPlugin extends Plugin {
     todoEnabled: false,
     githubEnabled: false,
     githubProjectUrl: "",
+    opentodoUrl: "",
     customerFolder: null,
     ownFolder: null,
   };
@@ -54,6 +60,7 @@ export default class VaultPlannerPlugin extends Plugin {
   todoAuth!: Auth;
   todoGraph!: Graph;
   github!: GithubClient;
+  opentodo!: OpentodoClient;
   index!: TaskIndex;
   private readonly listeners = new Set<(reason: ChangeReason) => void>();
 
@@ -85,6 +92,7 @@ export default class VaultPlannerPlugin extends Plugin {
     );
     this.todoGraph = new Graph(this.todoAuth);
     this.github = new GithubClient(this.app, () => this.settings.githubProjectUrl);
+    this.opentodo = new OpentodoClient(this.app, () => this.settings.opentodoUrl);
     this.index = new TaskIndex(this.app, () => this.settings, () => this.emit("index"));
     this.index.start(this);
 
@@ -113,6 +121,18 @@ export default class VaultPlannerPlugin extends Plugin {
           return;
         }
         new ProbeModal(this.app, this.todoGraph).open();
+      },
+    });
+    // ponytail: the M13.0 probe command goes once its answers are in the plan.
+    this.addCommand({
+      id: "m13-probe",
+      name: "M13.0 probe: check OpenTodo",
+      callback: () => {
+        if (!this.opentodo.configured) {
+          new Notice("First enter the OpenTodo server URL and token in the settings.");
+          return;
+        }
+        new OpentodoProbeModal(this.app, this.opentodo).open();
       },
     });
     this.addSettingTab(new VaultPlannerSettingTab(this.app, this));
@@ -151,6 +171,7 @@ export default class VaultPlannerPlugin extends Plugin {
       todoEnabled: record.todoEnabled === true,
       githubEnabled: record.githubEnabled === true,
       githubProjectUrl: typeof record.githubProjectUrl === "string" ? record.githubProjectUrl : "",
+      opentodoUrl: typeof record.opentodoUrl === "string" ? record.opentodoUrl : "",
       // "" is "(none)" too: the dropdown's own value for it, so it must not come back as a folder.
       customerFolder: typeof record.customerFolder === "string" && record.customerFolder !== "" ? record.customerFolder : null,
       ownFolder: typeof record.ownFolder === "string" && record.ownFolder !== "" ? record.ownFolder : null,
@@ -245,6 +266,7 @@ class VaultPlannerSettingTab extends PluginSettingTab {
     this.addAccountRow(containerEl, "Personal Microsoft account", plugin.todoAuth);
 
     this.addGithubRows(containerEl);
+    this.addOpentodoRows(containerEl);
 
     new Setting(containerEl).setName("Customers").setHeading();
     const folders = this.app.vault
@@ -320,6 +342,53 @@ class VaultPlannerSettingTab extends PluginSettingTab {
         plugin.github.token = "";
         token.setDesc(tokenDesc());
         plugin.emit("github");
+      }),
+    );
+  }
+
+  /**
+   * OpenTodo (M13): server URL and agent token, taken on commit like GitHub's. M13.0 has no switch
+   * yet: only the probe command reads with them; the switch comes with the cards (M13.1).
+   */
+  private addOpentodoRows(containerEl: HTMLElement): void {
+    const { plugin } = this;
+    new Setting(containerEl).setName("OpenTodo").setHeading();
+
+    const urlDesc = (value: string): string =>
+      value === "" || parseServerUrl(value) !== null
+        ? "Your OpenTodo server, e.g. https://<host>.ts.net:8446 – https only, no path."
+        : "Not a server address: https://<host>[:<port>], without a path.";
+    const url = new Setting(containerEl).setName("Server URL").setDesc(urlDesc(plugin.settings.opentodoUrl));
+    url.addText((text) => {
+      text.setPlaceholder("https://<host>.ts.net:8446").setValue(plugin.settings.opentodoUrl);
+      text.inputEl.addEventListener("change", () => {
+        // Stored normalised when valid (no trailing slash), as typed otherwise, so the flag stays visible.
+        const value = parseServerUrl(text.getValue()) ?? text.getValue().trim();
+        text.setValue(value);
+        url.setDesc(urlDesc(value));
+        if (value === plugin.settings.opentodoUrl) return;
+        plugin.settings.opentodoUrl = value;
+        void plugin.saveSettings();
+      });
+    });
+
+    const tokenDesc = (): string => (plugin.opentodo.token === null ? "Not set." : "Stored on this device.");
+    const token = new Setting(containerEl).setName("API token (agent)").setDesc(tokenDesc());
+    token.addText((text) => {
+      // Always empty: a pre-filled field would take a pasted token as an addition to the old one.
+      text.inputEl.type = "password";
+      text.setPlaceholder("ot_…");
+      text.inputEl.addEventListener("change", () => {
+        if (text.getValue().trim() === "") return;
+        plugin.opentodo.token = text.getValue();
+        text.setValue("");
+        token.setDesc(tokenDesc());
+      });
+    });
+    token.addButton((button) =>
+      button.setButtonText("Remove").onClick(() => {
+        plugin.opentodo.token = "";
+        token.setDesc(tokenDesc());
       }),
     );
   }

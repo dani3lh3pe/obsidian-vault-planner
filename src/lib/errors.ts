@@ -60,6 +60,21 @@ export class GithubApiError extends Error {
   }
 }
 
+/** What went wrong at the OpenTodo server (M13): "setup" is a missing URL or token, never sent. */
+export type OpentodoFailure = "setup" | "auth" | "scope" | "writesOff" | "notFound" | "rateLimit" | "unavailable" | "other";
+
+/** An OpenTodo answer that failed; `code` is the server's `error.code`, for the M13.0 report. */
+export class OpentodoApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly kind: OpentodoFailure,
+    public readonly code: string | null = null,
+  ) {
+    super(`OpenTodo API error ${status}: ${kind}${code === null ? "" : ` (${code})`}`);
+    this.name = "OpentodoApiError";
+  }
+}
+
 /** The task line moved or changed between the list and the write. Nothing was written. */
 export class LineChangedError extends Error {
   constructor() {
@@ -243,4 +258,24 @@ export function getGithubErrorMessage(error: unknown): string {
   if (error instanceof TimeoutError) return "GitHub did not answer within 30 seconds. Try again.";
   if (error instanceof Error && error.message.startsWith("net::")) return "No connection to GitHub. Check the network and try again.";
   return GITHUB_TEXT.other;
+}
+
+const OPENTODO_TEXT: Record<OpentodoFailure, string> = {
+  setup: "OpenTodo: enter the server URL and an API token in the Vault Planner settings.",
+  auth: "OpenTodo token invalid or revoked – paste a new one in the Vault Planner settings.",
+  scope: "The OpenTodo token may not do this – it must be an agent token (README, Setup step 8).",
+  writesOff:
+    "Assistant changes are off in OpenTodo – turn on “Assistants may make changes” and “Changes to my tasks” there.",
+  notFound: "No OpenTodo server at this address – check the server URL in the Vault Planner settings.",
+  rateLimit: "OpenTodo's rate limit is reached – the next read tries again in a minute.",
+  unavailable: "The OpenTodo server is not answering – try again later.",
+  other: "Unexpected error accessing OpenTodo.",
+};
+
+/** OpenTodo's own texts (M13). The server is reached through the tailnet, so no connection asks for it. */
+export function getOpentodoErrorMessage(error: unknown): string {
+  if (error instanceof OpentodoApiError) return OPENTODO_TEXT[error.kind];
+  if (error instanceof TimeoutError) return "OpenTodo did not answer within 30 seconds – is Tailscale connected?";
+  if (error instanceof Error && error.message.startsWith("net::")) return "No connection to the OpenTodo server – is Tailscale connected?";
+  return OPENTODO_TEXT.other;
 }

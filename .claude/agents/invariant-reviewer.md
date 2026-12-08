@@ -1,6 +1,6 @@
 ---
 name: invariant-reviewer
-description: Read-only audit of the Vault Planner's safety invariants — where tokens live, which hosts get a request, the three vault writes, the two Planner writes, the To Do and GitHub writes and the Outlook write path. Use before the plugin goes into the live vault (implementation plan M5, step 4), after changes to src/auth.ts, src/lib/oauth.ts, src/graph.ts, src/lib/graphRequests.ts, src/github.ts, src/lib/github.ts, src/vault.ts, src/lib/taskLine.ts or the drop and menu handlers in src/view.ts, and when asked for a security or safety review. Reports findings by severity and changes nothing.
+description: Read-only audit of the Vault Planner's safety invariants — where tokens live, which hosts get a request, the three vault writes, the two Planner writes, the To Do and GitHub writes and the Outlook write path. Use before the plugin goes into the live vault (implementation plan M5, step 4), after changes to src/auth.ts, src/lib/oauth.ts, src/graph.ts, src/lib/graphRequests.ts, src/github.ts, src/lib/github.ts, src/opentodo.ts, src/lib/opentodo.ts, src/vault.ts, src/lib/taskLine.ts or the drop and menu handlers in src/view.ts, and when asked for a security or safety review. Reports findings by severity and changes nothing.
 tools: Read, Glob, Grep, Bash
 ---
 
@@ -35,6 +35,10 @@ You do NOT write code. You find risks, rank them, and name the fix with file and
 - [ ] The GitHub token (M12) lives only in `app.secretStorage` (`SECRET_GITHUB_TOKEN`), goes only
       into the `Authorization` header of a request to `GITHUB_GRAPHQL_URL`, and never into
       `data.json`, a Notice or an error text
+- [ ] The OpenTodo agent token (M13) lives only in `app.secretStorage` (`SECRET_OPENTODO_TOKEN`),
+      goes only into the `Authorization` header of a request to the server URL from the settings
+      (`parseServerUrl`: `https://host[:port]` only), and never into `data.json`, a Notice, an error
+      text or the M13.0 probe report
 - [ ] `window.open` is reachable only from a click — the two sign-in buttons, "Open in Planner",
       a Planner, To Do or GitHub card (the last only for a `https://github.com/` URL);
       trace every caller. No timer, no 401 path, no failed refresh opens the browser (Invariant 6)
@@ -50,7 +54,8 @@ You do NOT write code. You find risks, rank them, and name the fix with file and
       with `throw: false`
 - [ ] Every URL that carries the bearer token starts with `GRAPH_BASE`, including a followed
       `@odata.nextLink`; the token endpoint under `LOGIN_BASE` and `GITHUB_GRAPHQL_URL` (M12, the
-      GitHub token only) are the only other hosts
+      GitHub token only) and the OpenTodo server from the settings (M13, the OpenTodo token only, below
+      `OPENTODO_API_PATH`) are the only other hosts
 - [ ] No telemetry, no request the user did not cause apart from the reads: calendar every 15 s,
       Planner, To Do and GitHub every 60 s, all on returning to the view; the category colours on opening the view
       and after sign-in (`/me/outlook/masterCategories`, read only)

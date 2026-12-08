@@ -128,6 +128,23 @@ offer no customer. A change relabels the open planner at once. A folder that was
 The token is stored on this device only (Obsidian's secret storage), never in `data.json`; paste it
 once on every computer. Only organisation projects are supported, one at a time.
 
+### 8. OpenTodo (optional, in progress: M13)
+
+For a self-hosted [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) server reachable over https,
+e.g. in your tailnet through `tailscale serve`.
+
+1. In OpenTodo, **Settings → Integrations → API tokens → New token**, access **Agent**, named e.g.
+   "Vault Planner". An agent token can complete tasks but not delete them or change settings;
+   OpenTodo's history shows its changes as "AI assistant (Vault Planner)". For it to write, both
+   "Assistants may make changes" (server owner) and "Changes to my tasks" (your account) must be on.
+2. In the plugin, under **OpenTodo**, enter the server's address (`https://<host>[:<port>]`, no
+   path) and paste the token. Each is saved when you leave its field.
+3. For now (M13.0) only the command **M13.0 probe: check OpenTodo** reads with them: it reports
+   whether the server is reachable from this computer and opens the first task in OpenTodo. Copy
+   its report into the chat.
+
+The token is stored on this device only, never in `data.json`; paste it once on every computer.
+
 ## Usage
 
 - **Open:** the calendar icon in the left ribbon, or the command "Open Vault Planner".

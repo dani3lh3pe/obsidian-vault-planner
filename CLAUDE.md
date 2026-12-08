@@ -79,11 +79,13 @@ files.
 4. **Graph follows the graph-calendar skill**, in both calendars. Never `attendees`. To Do blocks
    live only in the private calendar, all others only in the work calendar.
 5. **All HTTP calls go through `requestUrl`, never `fetch`**, and only to `login.microsoftonline.com`,
-   `graph.microsoft.com` and, since M12, `api.github.com/graphql`. No telemetry.
+   `graph.microsoft.com`, since M12 `api.github.com/graphql` and, since M13, the OpenTodo server whose
+   `https://` URL is a setting (no host name in the repo). No telemetry.
 6. **Tokens never in `data.json`** — it lives in the vault, and a vault sync can carry it along. The
    refresh tokens live in `app.secretStorage`, each account under its own name (work account, since
-   M9 the personal account), and so does the GitHub token (M12, pasted in the settings). Signing out
-   of, or a failure in, one account leaves the others untouched. Only a click opens the browser
+   M9 the personal account), and so do the GitHub token (M12) and the OpenTodo agent token (M13),
+   both pasted in the settings. Signing out of, or a failure in, one account leaves the others
+   untouched. Only a click opens the browser
    ("Sign in" for both accounts, "Open in Planner", a Planner, To Do or GitHub card), never a timer.
 7. **The plugin writes exactly two things to Planner, both only on a user action:** completing
    (`percentComplete: 100`) and moving to another bucket. Always with `If-Match`; a 412 is never
